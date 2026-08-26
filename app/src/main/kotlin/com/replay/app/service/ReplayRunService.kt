@@ -21,9 +21,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -49,7 +48,6 @@ class ReplayRunService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_RUN -> {
@@ -67,13 +65,13 @@ class ReplayRunService : Service() {
 
                 startForegroundCompat(notification(caseName, getString(R.string.run_notification_starting)))
                 scope.launch {
-                    runner.runCase(CaseId(caseId), RunId(runId))
-                    // The service outlives the call above — runCase returns as soon as the run is
+                    // The service outlives the call below — runCase returns as soon as the run is
                     // launched — so it follows the run to its end through the repository, the same
-                    // way the progress screen does.
-                    runner.activeRun
-                        .flatMapLatest { id -> if (id == null) flowOf(null) else runs.observeRun(id) }
-                        .first { it == null || it.status.isFinished() }
+                    // way the progress screen does. A false return means there was nothing to run
+                    // and no result will ever appear, so there is nothing to wait for.
+                    if (runner.runCase(CaseId(caseId), RunId(runId))) {
+                        awaitRunEnd(RunId(runId))
+                    }
                     stopForegroundCompat()
                     stopSelf()
                 }
@@ -93,6 +91,27 @@ class ReplayRunService : Service() {
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+
+    /**
+     * Suspends until the run reaches a verdict.
+     *
+     * The subtlety is the `null` a Room flow emits for a row that does not exist *yet*. The result
+     * materialises a moment after [RunController.runCase] returns — the first thing the run does is
+     * publish itself as Running — so treating that null as an ending tore the foreground service
+     * down roughly 80ms into every run, measured, while the run itself carried on for seconds in the
+     * runner's own scope. Nothing looked wrong: the run still finished, because losing the service
+     * only removes the promise that keeps the process alive. That promise is the entire reason this
+     * class exists, and its absence shows up as a suite dying at step nine on a real device under
+     * memory pressure.
+     *
+     * So only a real verdict ends the wait — or the runner going idle, which is what an abort looks
+     * like from here and leaves a run stuck at Running that would otherwise never resolve.
+     */
+    private suspend fun awaitRunEnd(runId: RunId) {
+        combine(runs.observeRun(runId), runner.activeRun) { result, active ->
+            result?.status?.isFinished() == true || active == null
+        }.first { it }
     }
 
     private fun notification(caseName: String, state: String): Notification {

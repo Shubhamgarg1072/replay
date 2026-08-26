@@ -292,6 +292,7 @@ Append an entry per decision. Never delete; supersede.
 | 7 | 2026-08-26 | A coordinate fallback is reported `HEALED`, not `PASSED` | A coordinate tap can land on a different element after a layout change. Reporting it as a plain pass hides exactly the failure the status exists to surface; `resolvedBy = ByCoordinates` and `confidence = 0.3` say which kind of heal it was | accepted |
 | 8 | 2026-08-26 | Steps are one JSON column on the case row, not a child table | Steps are only ever read, written and reordered as a whole — no query anywhere asks for steps across cases — so a child table buys join cost and a renumbering transaction per edit. It also makes the row and the M5 JSON export the same bytes | accepted |
 | 9 | 2026-08-26 | A scroll within 800 ms of a tap is discarded as the app's own doing | Tapping a tab makes the pager scroll itself, and the platform reports it identically to a finger drag. Recording both replays both and lands two tabs over. Measured on Clock: one tap produced a tap step *and* a phantom swipe until this rule | accepted |
+| 10 | 2026-08-26 | "Re-run" on a report re-runs the *case*, minting a new run, and pops the report it came from | A run is a past event; it cannot be repeated, only the case it was a run of can. The route was handing back the finished `RunId`, which is why nothing could be done with it. Popping keeps the back stack from accumulating one superseded report per re-run | accepted |
 
 ---
 
@@ -353,6 +354,10 @@ _Append as you hit them. This section is worth more than the rest of the file af
 - English has no CLDR `zero` plural, so a `<item quantity="zero">` is silently never selected. The empty case needs its own string.
 - An edge-to-edge activity draws a top-of-screen status bar *behind* the system status bar, and the system swallows taps there. `Modifier.statusBarsPadding()` on the bar itself, not on the nav host, or the control is unreachable.
 - On a stock emulator every installed app is a system app, so a picker that filters system apps out shows an empty list and Replay cannot be tested at all.
+- **A Room `Flow<T?>` emits `null` for a row that has not been written *yet*, and that is indistinguishable from a row that is gone.** `ReplayRunService` waited on `first { it == null || it.status.isFinished() }` to follow a run to its end; the run publishes itself a moment *after* `runCase` returns, so the null won the race and the foreground service tore itself down **77 ms into a 2,938 ms run** — measured, every time. It looked fine, because the runner has its own app-scoped coroutine and the run finishes anyway. All that is lost is the promise that keeps the process alive, which is invisible until a real device under memory pressure kills a suite at step nine. Wait for a real verdict, never for the absence of one.
+- **The verification for that class of bug is a timestamp, not a screenshot.** `adb logcat -v epoch` plus the run's own `started_at + duration_ms` out of `run-as … sqlite3` puts the service's teardown and the run's lifetime on one clock. Nothing in the UI would ever have shown it.
+- `AccessibilityEvent.className` on an **in-app tab switch** is the *source's* class (`FrameLayout`), not the window's — the usable `DeskClock`-style name only appears on a true window change. So `screenGroup` records `"FrameLayout"` and the step list renders a section header reading **"FRAMELAYOUT"**. The §10 note above says only the window's class is usable; this is the case where even that does not fire.
+- `adb shell input tap` produces a real touch, so it raises `TYPE_VIEW_CLICKED` exactly as a finger does. **The recorder can therefore be driven end-to-end from a shell script** — record, inject, stop, replay, assert — with no human hands on the device. This is how M1 was re-verified and is the cheapest path to a regression harness before the golden apps land.
 
 ---
 
@@ -361,6 +366,65 @@ _Append as you hit them. This section is worth more than the rest of the file af
 _Newest first. One entry per session._
 
 ```
+### 2026-08-26 — session 5
+Did:
+  - **Full end-to-end verification of M1 on a device, and it holds.** Not a re-reading of session 4's
+    claim — a fresh recording made in this session: two taps injected into Clock, two steps persisted
+    with resourceId + contentDesc + siblingIndex + ancestorPath + normalised bounds + fallback coords,
+    Clock parked on Alarm and force-stopped, then replayed onto a cold start and it ended on the Clock
+    tab. Run #7 Passed, both steps resolved ByResourceId at confidence 1.0. Verified against the
+    database directly with `run-as … sqlite3`, not against the UI's own rendering of it.
+  - Two behaviours the log had claimed but never demonstrated are now demonstrated: the live step
+    count updates *during* recording (decision 4), and one tap on a tab produces exactly one step
+    with no phantom swipe (decision 9).
+  - **All three architecture guards tested by breaking them**, not by reading them. Two fire with
+    their intended message. The `:domain` purity guard has a wrinkle worth knowing: an `.aar` never
+    reaches it, because Gradle variant matching rejects it first with an unrelated resolution error.
+    The guard only actually runs for androidx artifacts that publish a JVM jar. It works — proved
+    with `androidx.annotation:annotation-jvm` — but the failure you will usually see is Gradle's.
+  - Fixed the foreground-service teardown race (gotchas, §10) and the dead "Re-run" control. Re-run
+    now takes the *case*, not the finished run it was handed before — a run is a past event and
+    cannot be repeated. It also pops the superseded report, which stops the back stack accumulating
+    one dead report per run; that was observable during testing.
+  - `./gradlew build` green, 45 domain tests pass, 0 lint errors across all 8 modules.
+
+Broke, and what it taught:
+  - The run's foreground service was abandoning its promise 77 ms into every run and had been since
+    it was written. It never showed up because the run completes regardless — the runner owns its own
+    scope — so the only symptom is a suite that dies under memory pressure on a device nobody is
+    watching. Caught by putting the service's teardown and the run's `started_at + duration_ms` on
+    one epoch clock. See §10; this is the second time a *timing* assumption in this codebase has been
+    wrong in a way no screen could show, after settle detection in session 4.
+  - "Re-run" on the report had a `{}` handler. It is not in the same class as the other no-op
+    handlers — pause/resume, new suite, run suite are all M4 and read as unbuilt — because running a
+    case *works*, so this one reads as broken. Worth a rule: a control for a shipped capability
+    either works or is not on screen.
+
+Found, deliberately not fixed:
+  - The app picker's "All" tab excludes system apps (`StartRecordingViewModel.kt:86` maps
+    `AppFilter.All` to `sideloadedApps`). On the emulator Clock appears only under "System" and "All"
+    shows one app. This is the §10 emulator trap half-mitigated: the System tab was added, but "All"
+    still does not mean all. Left alone because the right fix depends on what the tab is *for* — see
+    "Needs my decision".
+  - `screenGroup` records `"FrameLayout"` and the step list renders a header reading "FRAMELAYOUT".
+    New gotcha in §10. Real screen chunking is M2's step-editor work, not a patch here.
+  - `RunReportViewModel.kt:102` interpolates `appUnderTest.versionName` unguarded, so an app with no
+    versionName renders "MyApp null" — the `versionCode` immediately beside it *is* guarded. One-line
+    fix, folded into the next change that touches the report rather than on its own.
+
+Next:
+  - M2 as planned: overlay (spike 3), screenshots, fixture corpus. The shell-driven record/replay
+    loop in §10 should become a checked-in script first — it is most of a regression harness and it
+    already caught two defects.
+
+Needs my decision:
+  - What is the "All" tab for? Either it means every launchable app and the System tab becomes a
+    filter on top of it, or it is renamed to what it actually shows ("Installed"). The second is a
+    one-word change; the first is the one a QA engineer would expect.
+  - Golden apps (section 7) — unchanged, and now the blocker for anything past M1 being *regression*
+    tested rather than spot-checked.
+  - Decision #14 (org-wide distribution) still open.
+
 ### 2026-08-26 — session 4
 Did:
   - **M1 is done. The walking skeleton walks**: a tap recorded in Clock, persisted to Room, the app
@@ -483,18 +547,25 @@ Needs my decision:
 
 ## 12. CURRENT STATE
 
-**Milestone:** M1 complete — the walking skeleton records, persists and replays on a real device
+**Milestone:** M1 complete and independently re-verified end to end on a device (session 5)
 **Next task:** M2 — the overlay (spike 3 first), screenshots, and the fixture corpus
 **Blocked on:** golden app selection (section 7) for the regression corpus, not for progress
 
 Nothing is fixture-backed any more. A tap recorded in another app is mapped off `AccessibilityNodeInfo`
 inside `:engine`, normalised by a pure use case, stored in Room, and replayed as a real dispatched
-gesture onto a cold-started app, producing a pass/fail report — verified on device, and the run that
-proved it is in the app's own history.
+gesture onto a cold-started app, producing a pass/fail report. Session 5 proved this again from
+scratch rather than trusting the claim: a case recorded in that session, replayed onto a
+force-stopped app, landing where only an injected touch could have put it, checked against the
+database rather than against the UI's rendering of it.
 
 What is deliberately still hollow: no overlay bubble, no screenshots, no suites, no healing beyond
 the resolver's own scoring, and a plaintext vault behind the right port. Each is named in the
 progress log above with the reason.
 
-`./gradlew build` is green, including both architecture guards. 45 domain tests, no Android
-dependencies anywhere near them.
+Known and unfixed, all named in session 5's entry: the app picker's "All" tab excludes system apps
+(awaiting a decision on what that tab means), `screenGroup` reads "FRAMELAYOUT" on in-app tab
+switches, and the report renders "null" for an app with no `versionName`.
+
+`./gradlew build` is green. All three architecture guards were verified by breaking them, not by
+reading them — note the wrinkle on the `:domain` purity guard in session 5. 45 domain tests, no
+Android dependencies anywhere near them, 0 lint errors across all 8 modules.

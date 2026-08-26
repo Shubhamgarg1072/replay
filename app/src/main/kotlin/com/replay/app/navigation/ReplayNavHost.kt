@@ -61,6 +61,25 @@ fun ReplayNavHost(
     // a foreground service rather than launching work in a coroutine that dies with the screen.
     val context = LocalContext.current
 
+    /**
+     * Starts a run and follows it onto the progress screen.
+     *
+     * The id is minted here so the progress screen is navigable immediately; the run materialises
+     * under it a moment later. See RunController.runCase.
+     *
+     * [replacing] names a destination to drop from the back stack on the way. Re-running from a
+     * report passes that report: its run has been superseded, and without this every re-run leaves
+     * another dead report behind to be paged back through. A run started from the case detail
+     * passes nothing — that screen is where the user expects to end up afterwards.
+     */
+    fun startRun(caseId: CaseId, caseName: String, replacing: String? = null) {
+        val runId = RunId("run-${System.currentTimeMillis()}")
+        ReplayRunService.run(context, caseId, caseName, runId)
+        navController.navigate(Destinations.runProgress(runId)) {
+            replacing?.let { popUpTo(it) { inclusive = true } }
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = if (startAtPermissionGate) Destinations.PERMISSION_GATE else Destinations.CASES,
@@ -92,13 +111,7 @@ fun ReplayNavHost(
         ) {
             CaseDetailRoute(
                 onBack = navController::popBackStack,
-                onRunCase = { caseId, caseName ->
-                    // The id is minted here so the progress screen is navigable immediately; the
-                    // run materialises under it a moment later. See RunController.runCase.
-                    val runId = RunId("run-${System.currentTimeMillis()}")
-                    ReplayRunService.run(context, caseId, caseName, runId)
-                    navController.navigate(Destinations.runProgress(runId))
-                },
+                onRunCase = { caseId, caseName -> startRun(caseId, caseName) },
                 onReRecordFrom = { _, _ -> navController.navigate(Destinations.START_RECORDING) },
             )
         }
@@ -169,7 +182,9 @@ fun ReplayNavHost(
             RunReportRoute(
                 onBack = navController::popBackStack,
                 onOpenCase = { navController.navigate(Destinations.caseDetail(it)) },
-                onReRun = {},
+                onReRun = { caseId, caseName ->
+                    startRun(caseId, caseName, replacing = Destinations.RUN_REPORT)
+                },
                 onReRecordStep = { _, _ -> navController.navigate(Destinations.START_RECORDING) },
             )
         }

@@ -64,7 +64,13 @@ data class AppVersion(val name: String)
 fun RunReportRoute(
     onBack: () -> Unit,
     onOpenCase: (CaseId) -> Unit,
-    onReRun: (RunId) -> Unit,
+    /**
+     * Re-run takes the *case*, not the run being viewed: a run is a past event and cannot be
+     * repeated, only the case it was a run of can. A suite report carries no `caseId`, so re-running
+     * one does nothing until M4 builds the suite runner — which is honest, where handing back a
+     * finished [RunId] and hoping the caller worked it out was not.
+     */
+    onReRun: (CaseId, String) -> Unit,
     onReRecordStep: (CaseId, Int) -> Unit,
     viewModel: RunReportViewModel = hiltViewModel(),
 ) {
@@ -73,7 +79,7 @@ fun RunReportRoute(
         when (event) {
             RunReportEvent.BackClicked -> onBack()
             RunReportEvent.OpenCaseClicked -> state.caseId?.let(onOpenCase)
-            RunReportEvent.ReRunClicked -> state.runId?.let(onReRun)
+            RunReportEvent.ReRunClicked -> state.caseId?.let { onReRun(it, state.title) }
             is RunReportEvent.ReRecordStepClicked -> state.caseId?.let { onReRecordStep(it, event.index) }
             else -> viewModel.onEvent(event)
         }
