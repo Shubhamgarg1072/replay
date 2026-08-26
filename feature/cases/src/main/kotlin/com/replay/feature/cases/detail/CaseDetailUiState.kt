@@ -1,0 +1,91 @@
+package com.replay.feature.cases.detail
+
+import androidx.compose.runtime.Immutable
+import com.replay.core.designsystem.component.StepKind
+import com.replay.domain.model.CaseId
+import com.replay.domain.model.Status
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+
+/** A step as the editor draws it. Everything is pre-formatted so the row does no thinking. */
+@Immutable
+data class StepRowUi(
+    val index: Int,
+    val kind: StepKind,
+    val title: String,
+    /** ID / DESC / TEXT / COORD, or null when the step needs no element. */
+    val selectorTag: String?,
+    val waitLabel: String,
+    val isAssertion: Boolean = false,
+    val isOptional: Boolean = false,
+    /** Value lives in the credential vault; the step stores only the reference name. */
+    val isSensitive: Boolean = false,
+    val hasScreenshot: Boolean = true,
+    /** Set when the last run failed here; drives the failed rule and the red subtitle. */
+    val failure: String? = null,
+)
+
+@Immutable
+data class StepGroup(val title: String, val steps: ImmutableList<StepRowUi>) {
+    val count: Int get() = steps.size
+}
+
+/** A destructive or irreversible action waiting on confirmation. */
+sealed interface CaseDetailConfirm {
+    data class ReRecordFrom(val stepIndex: Int, val lastStepIndex: Int) : CaseDetailConfirm
+    data class DeleteStep(val stepIndex: Int) : CaseDetailConfirm
+}
+
+@Immutable
+data class CaseDetailUiState(
+    val caseId: CaseId? = null,
+    val name: String = "",
+    val appLabel: String = "",
+    val appVersion: String = "",
+    val appInitial: Char = '?',
+    val deviceBadge: String = "",
+    val deviceMismatch: Boolean = false,
+    val lastRunStatus: Status? = null,
+    val lastRunSummary: String? = null,
+    val stepCount: Int = 0,
+    val assertionCount: Int = 0,
+    /**
+     * "exported 6d ago" or "never exported". Shown because export is the only backup that exists —
+     * QA has to be able to see, at a glance, what an uninstall would destroy.
+     */
+    val exportState: String = "never exported",
+    val neverExported: Boolean = true,
+    val groups: ImmutableList<StepGroup> = persistentListOf(),
+    /** Index of the row whose delete affordance is revealed by a swipe. */
+    val revealedStepIndex: Int? = null,
+    /** Index of the row whose overflow menu is open. */
+    val menuStepIndex: Int? = null,
+    val menuWaitLabel: String = "",
+    val confirm: CaseDetailConfirm? = null,
+    val loading: Boolean = false,
+) {
+    val groupTitles: List<String> get() = groups.map { it.title }
+}
+
+sealed interface CaseDetailEvent {
+    data object BackClicked : CaseDetailEvent
+    data object ReorderClicked : CaseDetailEvent
+    data object OverflowClicked : CaseDetailEvent
+    data object RunCaseClicked : CaseDetailEvent
+    data object AddStepClicked : CaseDetailEvent
+    data class StepClicked(val index: Int) : CaseDetailEvent
+    data class StepMenuOpened(val index: Int) : CaseDetailEvent
+    data object StepMenuDismissed : CaseDetailEvent
+    data class StepRevealToggled(val index: Int?) : CaseDetailEvent
+    data class MoveStep(val from: Int, val to: Int) : CaseDetailEvent
+    data class DeleteStepRequested(val index: Int) : CaseDetailEvent
+    data class EditWaitClicked(val index: Int) : CaseDetailEvent
+    data class MarkOptionalToggled(val index: Int) : CaseDetailEvent
+    data class MarkSensitiveToggled(val index: Int) : CaseDetailEvent
+    data object ExportClicked : CaseDetailEvent
+    data class InsertAssertionAbove(val index: Int) : CaseDetailEvent
+    data class ReRecordFromRequested(val index: Int) : CaseDetailEvent
+    data object ConfirmDismissed : CaseDetailEvent
+    data object ConfirmAccepted : CaseDetailEvent
+    data class GroupJumpRequested(val groupIndex: Int) : CaseDetailEvent
+}

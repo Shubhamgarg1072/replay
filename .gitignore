@@ -1,0 +1,22 @@
+# Android Studio / IntelliJ
+*.iml
+.idea/
+.DS_Store
+
+# Gradle
+.gradle/
+.kotlin/
+build/
+/captures
+.externalNativeBuild
+.cxx
+
+# Local machine configuration — SDK paths and, on a release setup, signing credentials.
+local.properties
+
+# Signing material never belongs in the repo (REPLAY.md ships sideloaded).
+*.jks
+*.keystore
+
+# Claude Code's local permission allowlist: machine-specific, not project configuration.
+.claude/settings.local.json

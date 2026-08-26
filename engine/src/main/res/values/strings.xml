@@ -1,0 +1,8 @@
+<resources>
+    <!-- The service's own label. It must live in :engine: a library manifest cannot reference a
+         string that only exists in :app, and release resource verification catches that even
+         though the merged debug app build resolves it fine. -->
+    <string name="replay_service_label">Replay</string>
+    <!-- Shown in system accessibility settings. Says what it does and where the data goes. -->
+    <string name="accessibility_service_description">Replay records the taps, text and screen labels of the app you are testing so it can replay them later. It only watches while you are recording or running a test, and nothing leaves this device.</string>
+</resources>

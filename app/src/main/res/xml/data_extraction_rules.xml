@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Nothing Replay stores leaves the device.
+
+  The database holds recorded flows through whatever app QA is testing — often a pre-release build,
+  sometimes with real account data visible in the recorded text. The vault holds credentials. Neither
+  belongs in a cloud backup or a device-to-device transfer, and JSON export (REPLAY.md §2) is the
+  deliberate, user-initiated backup path instead.
+
+  Note that the database is *not* itself encrypted today; decision 13's Keystore-backed database is
+  still open. That makes these exclusions the only thing standing between a recorded case and a
+  Google backup, so they are load-bearing rather than belt-and-braces.
+
+  The vault is a DataStore file, not a SharedPreferences one — hence the `datastore/` file rule. The
+  sharedpref line is kept for the pre-DataStore file that shipped in earlier builds.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" />
+        <exclude domain="file" path="screenshots/" />
+        <exclude domain="file" path="datastore/" />
+        <exclude domain="sharedpref" path="replay_credentials.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" />
+        <exclude domain="file" path="screenshots/" />
+        <exclude domain="file" path="datastore/" />
+        <exclude domain="sharedpref" path="replay_credentials.xml" />
+    </device-transfer>
+</data-extraction-rules>

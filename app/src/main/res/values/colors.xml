@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches ReplayColors.background (dark). Only used for the pre-Compose window background. -->
+    <color name="replay_background">#0E0F12</color>
+</resources>

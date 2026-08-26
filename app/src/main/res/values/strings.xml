@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">Replay</string>
+
+    <!--
+      Recording and replay both happen while Replay is in the background driving another app, so the
+      notification shade is the only surface the user can reach. These strings are that surface.
+    -->
+    <string name="recording_channel_name">Recording</string>
+    <string name="recording_notification_title">Recording %1$s</string>
+    <string name="recording_notification_stop">Stop</string>
+    <!-- English has no CLDR "zero" plural, so the empty case is its own string rather than an
+         item the platform would silently never select. -->
+    <string name="recording_notification_waiting">No steps yet — interact with the app</string>
+    <plurals name="recording_notification_steps">
+        <item quantity="one">%1$d step recorded</item>
+        <item quantity="other">%1$d steps recorded</item>
+    </plurals>
+
+    <string name="run_channel_name">Runs</string>
+    <string name="run_notification_title">Replaying %1$s</string>
+    <string name="run_notification_abort">Abort</string>
+    <string name="run_notification_starting">Starting</string>
+</resources>

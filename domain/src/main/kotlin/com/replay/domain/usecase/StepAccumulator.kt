@@ -1,0 +1,188 @@
+package com.replay.domain.usecase
+
+import com.replay.domain.model.Action
+import com.replay.domain.model.CaseId
+import com.replay.domain.model.InteractionKind
+import com.replay.domain.model.ObservedInteraction
+import com.replay.domain.model.Point
+import com.replay.domain.model.Selector
+import com.replay.domain.model.Step
+import com.replay.domain.model.WaitStrategy
+
+/**
+ * Raw interactions in, replayable [Step]s out.
+ *
+ * This is the most important testable surface in the app: everything downstream — the editor, the
+ * runner, the report — only ever sees what this produced, and it is pure, so the entire recorder can
+ * be exercised from a fixture list with no device attached.
+ *
+ * Three things stop a naive one-event-one-step mapping from working:
+ *
+ *  - **Typing.** Android reports a text change per character. Fifty steps that each type one letter
+ *    replay fifty times slower than a human and break the moment an autocomplete fires. Consecutive
+ *    changes to the same field coalesce into one [Action.TypeText] carrying the final value.
+ *  - **Scrolling.** A fling is a burst of scroll events. Those inside [scrollDebounceMs] of each
+ *    other merge into a single [Action.Swipe] whose distance is the sum of the burst.
+ *  - **Secrets.** A field the platform marks `isPassword` must never have its value stored, so it
+ *    becomes an [Action.SensitiveInput] holding a vault reference and the typed text is dropped on
+ *    the floor rather than written anywhere.
+ */
+class StepAccumulator(
+    private val caseId: CaseId,
+    private val scrollDebounceMs: Long = 400,
+    private val typingDebounceMs: Long = 1_500,
+    /**
+     * How long after a tap a scroll is assumed to be the app's own doing rather than the user's.
+     *
+     * Tapping a tab makes the pager scroll itself, and the platform reports that with the same event
+     * a finger drag produces. Recording both means replaying both, which navigates twice and lands
+     * two tabs over. Nothing in the event distinguishes them, so proximity to a tap is the signal —
+     * a human who taps and then deliberately flings inside this window is rare enough, and gets a
+     * re-record, whereas the phantom swipe would break every tab tap ever recorded.
+     */
+    private val appScrollWindowMs: Long = 800,
+) {
+
+    private val steps = mutableListOf<Step>()
+    private var lastInteractionAt = 0L
+    private var lastPointerStepAt: Long? = null
+    private var lastTypedSelectorKey: String? = null
+    private var currentScreen: String? = null
+
+    fun steps(): List<Step> = steps.toList()
+
+    /** Feeds one interaction in and returns the step list as it now stands. */
+    fun accept(interaction: ObservedInteraction): List<Step> {
+        when (interaction.kind) {
+            InteractionKind.Click -> appendPointerStep(interaction, Action.Tap)
+            InteractionKind.LongClick -> appendPointerStep(interaction, Action.LongPress)
+            InteractionKind.TextChanged -> acceptText(interaction)
+            InteractionKind.Scroll -> acceptScroll(interaction)
+            InteractionKind.WindowChanged -> currentScreen = interaction.screenName()
+            InteractionKind.ContentChanged -> Unit
+        }
+        lastInteractionAt = interaction.atEpochMs
+        return steps()
+    }
+
+    // ─────────────────────────── taps ───────────────────────────
+
+    private fun appendPointerStep(interaction: ObservedInteraction, action: Action) {
+        val node = interaction.node ?: return
+        lastTypedSelectorKey = null
+        lastPointerStepAt = interaction.atEpochMs
+        steps += Step(
+            index = steps.size + 1,
+            action = action,
+            selector = interaction.selector(),
+            fallbackCoords = node.bounds.centre,
+            waitStrategy = WaitStrategy.Settle(),
+            screenGroup = currentScreen,
+        )
+    }
+
+    // ─────────────────────────── typing ───────────────────────────
+
+    /**
+     * Replaces the in-flight typing step rather than appending, so a field typed into character by
+     * character produces exactly one step holding the final value.
+     */
+    private fun acceptText(interaction: ObservedInteraction) {
+        val selector = interaction.selector() ?: return
+        val key = selector.key()
+        val text = interaction.text.orEmpty()
+
+        val continuing = key == lastTypedSelectorKey &&
+            interaction.atEpochMs - lastInteractionAt <= typingDebounceMs &&
+            steps.lastOrNull()?.action.isTyping()
+
+        val action = if (interaction.isPassword) {
+            // The value is never carried, not even in memory long enough to be swapped out later.
+            Action.SensitiveInput(vaultRef = "${caseId.value}_step_${if (continuing) steps.size else steps.size + 1}")
+        } else {
+            Action.TypeText(text)
+        }
+
+        val step = Step(
+            index = if (continuing) steps.size else steps.size + 1,
+            action = action,
+            selector = selector,
+            fallbackCoords = interaction.node?.bounds?.centre,
+            waitStrategy = WaitStrategy.Settle(),
+            // A masked field is not screenshotted at all; masking a region is a promise we cannot
+            // keep once a keyboard suggestion strip renders the same characters elsewhere.
+            screenshotRef = null,
+            screenGroup = currentScreen,
+        )
+
+        if (continuing) steps[steps.lastIndex] = step else steps += step
+        lastTypedSelectorKey = key
+    }
+
+    // ─────────────────────────── scrolling ───────────────────────────
+
+    private fun acceptScroll(interaction: ObservedInteraction) {
+        lastTypedSelectorKey = null
+
+        // A scroll on the heels of a tap is the app reacting, not the user acting; see
+        // [appScrollWindowMs].
+        val sinceTap = lastPointerStepAt?.let { interaction.atEpochMs - it }
+        if (sinceTap != null && sinceTap <= appScrollWindowMs) return
+
+        val node = interaction.node ?: return
+        val centre = node.bounds.centre
+
+        // Accessibility reports the distance the *content* moved; the finger goes the other way.
+        val dx = -interaction.scrollDeltaX
+        val dy = -interaction.scrollDeltaY
+        if (dx == 0 && dy == 0) return
+
+        val previous = steps.lastOrNull()
+        val previousSwipe = previous?.action as? Action.Swipe
+        val merging = previousSwipe != null && interaction.atEpochMs - lastInteractionAt <= scrollDebounceMs
+
+        if (merging) {
+            val merged = Action.Swipe(
+                from = previousSwipe.from,
+                to = Point(previousSwipe.to.x + dx, previousSwipe.to.y + dy),
+                durationMs = previousSwipe.durationMs + (interaction.atEpochMs - lastInteractionAt),
+                fling = true,
+            )
+            steps[steps.lastIndex] = previous.copy(action = merged)
+            return
+        }
+
+        steps += Step(
+            index = steps.size + 1,
+            action = Action.Swipe(
+                from = centre,
+                to = Point(centre.x + dx, centre.y + dy),
+                durationMs = DEFAULT_SWIPE_MS,
+                fling = false,
+            ),
+            selector = interaction.selector(),
+            fallbackCoords = centre,
+            waitStrategy = WaitStrategy.Settle(),
+            screenGroup = currentScreen,
+        )
+    }
+
+    // ─────────────────────────── helpers ───────────────────────────
+
+    private fun Action?.isTyping(): Boolean = this is Action.TypeText || this is Action.SensitiveInput
+
+    /** Identity of the field being typed into, independent of its changing text. */
+    private fun Selector.key(): String =
+        listOfNotNull(resourceId, contentDesc, className, siblingIndex?.toString()).joinToString("|")
+
+    /**
+     * A human-readable name for the screen a step happened on, used to chunk a 50-step case in the
+     * editor. The activity's own class name is the only label the platform offers.
+     */
+    private fun ObservedInteraction.screenName(): String? =
+        windowClassName?.substringAfterLast('.')?.takeIf { it.isNotBlank() }
+
+    private companion object {
+        const val DEFAULT_SWIPE_MS = 300L
+    }
+}
