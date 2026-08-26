@@ -116,7 +116,7 @@ class StartRecordingViewModel @Inject constructor(
                 recordedOn = deviceProfile,
             ),
         )
-        return StartedRecording(id, app, current.precondition)
+        return StartedRecording(id, current.caseName.trim(), app, current.precondition)
     }
 }
 
@@ -126,6 +126,8 @@ class StartRecordingViewModel @Inject constructor(
  */
 data class StartedRecording(
     val caseId: CaseId,
+    /** Blank when the user did not name the case; callers fall back to the app label. */
+    val caseName: String,
     val target: AppRef,
     val precondition: com.replay.domain.model.Precondition,
 )

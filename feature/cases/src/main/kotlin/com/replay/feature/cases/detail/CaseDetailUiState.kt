@@ -34,6 +34,17 @@ data class StepGroup(val title: String, val steps: ImmutableList<StepRowUi>) {
 sealed interface CaseDetailConfirm {
     data class ReRecordFrom(val stepIndex: Int, val lastStepIndex: Int) : CaseDetailConfirm
     data class DeleteStep(val stepIndex: Int) : CaseDetailConfirm
+
+    /**
+     * Deleting the whole case. [neverExported] is carried into the confirmation because it changes
+     * what the user is actually agreeing to: with no backend and no auto-backup, an unexported case
+     * exists only here, and deleting it destroys the only copy.
+     */
+    data class DeleteCase(
+        val name: String,
+        val stepCount: Int,
+        val neverExported: Boolean,
+    ) : CaseDetailConfirm
 }
 
 @Immutable
@@ -61,6 +72,8 @@ data class CaseDetailUiState(
     /** Index of the row whose overflow menu is open. */
     val menuStepIndex: Int? = null,
     val menuWaitLabel: String = "",
+    /** The case-level overflow menu, which is where destructive case actions live. */
+    val overflowOpen: Boolean = false,
     val confirm: CaseDetailConfirm? = null,
     val loading: Boolean = false,
 ) {
@@ -71,6 +84,8 @@ sealed interface CaseDetailEvent {
     data object BackClicked : CaseDetailEvent
     data object ReorderClicked : CaseDetailEvent
     data object OverflowClicked : CaseDetailEvent
+    data object OverflowDismissed : CaseDetailEvent
+    data object DeleteCaseRequested : CaseDetailEvent
     data object RunCaseClicked : CaseDetailEvent
     data object AddStepClicked : CaseDetailEvent
     data class StepClicked(val index: Int) : CaseDetailEvent

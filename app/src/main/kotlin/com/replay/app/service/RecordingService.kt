@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import com.replay.app.MainActivity
+import com.replay.app.overlay.RecordingOverlayHost
 import com.replay.app.R
 import com.replay.domain.model.AppRef
 import com.replay.domain.model.CaseId
@@ -22,7 +23,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -35,10 +35,11 @@ import javax.inject.Inject
  * process off the low-memory killer's list while the user drives a different app for ten minutes,
  * and a control surface that is reachable without switching back to Replay.
  *
- * That control surface is the notification, deliberately. REPLAY.md schedules the floating overlay
- * for M2 behind spike 3, and shipping a half-wired overlay now would settle open decision #6 by
- * accident rather than on evidence. The shade is one swipe away, always on top of the app under
- * test, and costs no `SYSTEM_ALERT_WINDOW` complexity to get right.
+ * There are two such surfaces, and the split is deliberate. The notification always works: it needs
+ * no grant, and it is one swipe away wherever the user is. The floating bubble
+ * ([RecordingOverlayHost]) needs `SYSTEM_ALERT_WINDOW` and can therefore be absent, but it costs no
+ * swipe and no glance away from the app under test — which is the whole point during a recording.
+ * The notification stays as the guaranteed floor; the bubble is the better path when it is granted.
  */
 @AndroidEntryPoint
 class RecordingService : Service() {
@@ -50,6 +51,16 @@ class RecordingService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
     private var stepWatcher: Job? = null
+
+    /**
+     * The floating bubble.
+     *
+     * The notification is still the control that always works — the shade needs no grant and no
+     * screen real estate — but it costs a swipe and a glance away from the app being tested, which
+     * is exactly the wrong moment to look away. The bubble is the same three controls without that
+     * cost, and it degrades to nothing if the overlay grant is missing.
+     */
+    private var overlay: RecordingOverlayHost? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -69,6 +80,8 @@ class RecordingService : Service() {
             label = intent.getStringExtra(EXTRA_LABEL).orEmpty(),
         )
         val freshLaunch = intent.getBooleanExtra(EXTRA_FRESH_LAUNCH, true)
+        // An unnamed case is legal, and "saved as ''" would be worse than naming the app.
+        val caseName = intent.getStringExtra(EXTRA_CASE_NAME)?.takeIf { it.isNotBlank() } ?: target.label
 
         startForegroundCompat(notification(target.label, steps = 0))
 
@@ -78,30 +91,69 @@ class RecordingService : Service() {
             if (freshLaunch) gestures.launchApp(target.packageName)
         }
 
+        overlay = RecordingOverlayHost(
+            context = this,
+            onStop = { stop() },
+            onDiscard = {
+                recording.discard()
+                teardown()
+            },
+            onPauseResume = {
+                val paused = recording.session.value?.paused == true
+                if (paused) recording.resume() else recording.pause()
+            },
+        ).also { it.show() }
+
         // The step count is the only feedback a QA engineer has that a tap actually registered while
         // they are looking at someone else's app. Without it, a recording that silently captured
         // nothing is only discovered after the session is over and has to be redone.
         stepWatcher = scope.launch {
             recording.session
-                .map { it?.stepCount ?: 0 }
-                .distinctUntilChanged()
-                .collect { count ->
+                .distinctUntilChanged { old, new ->
+                    old?.stepCount == new?.stepCount && old?.paused == new?.paused
+                }
+                .collect { session ->
+                    val count = session?.stepCount ?: 0
                     getSystemService(NotificationManager::class.java)
                         ?.notify(NOTIFICATION_ID, notification(target.label, count))
+                    overlay?.update(
+                        stepCount = count,
+                        elapsed = elapsedLabel(session?.startedAtEpochMs),
+                        lastStep = null,
+                        caseName = caseName,
+                        paused = session?.paused == true,
+                    )
                 }
         }
+    }
+
+    /** mm:ss since the session began, which is what the expanded bubble shows. */
+    private fun elapsedLabel(startedAtEpochMs: Long?): String {
+        val started = startedAtEpochMs ?: return "00:00"
+        val seconds = ((System.currentTimeMillis() - started) / 1000).coerceAtLeast(0)
+        return "%02d:%02d".format(seconds / 60, seconds % 60)
     }
 
     private fun stop() {
         scope.launch {
             recording.stop()
-            stopForegroundCompat()
-            stopSelf()
+            teardown()
         }
+    }
+
+    private fun teardown() {
+        overlay?.hide()
+        overlay = null
+        stopForegroundCompat()
+        stopSelf()
     }
 
     override fun onDestroy() {
         stepWatcher?.cancel()
+        // The window belongs to WindowManager, not to this Service, so it survives the process
+        // being torn down around it and leaks visibly — a bubble on screen with nothing behind it.
+        overlay?.hide()
+        overlay = null
         scope.cancel()
         super.onDestroy()
     }
@@ -178,17 +230,19 @@ class RecordingService : Service() {
         private const val ACTION_START = "com.replay.action.START_RECORDING"
         private const val ACTION_STOP = "com.replay.action.STOP_RECORDING"
         private const val EXTRA_CASE_ID = "caseId"
+        private const val EXTRA_CASE_NAME = "caseName"
         private const val EXTRA_PACKAGE = "packageName"
         private const val EXTRA_LABEL = "label"
         private const val EXTRA_FRESH_LAUNCH = "freshLaunch"
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 1001
 
-        fun start(context: Context, caseId: CaseId, target: AppRef, freshLaunch: Boolean) {
+        fun start(context: Context, caseId: CaseId, caseName: String, target: AppRef, freshLaunch: Boolean) {
             context.startForegroundService(
                 Intent(context, RecordingService::class.java)
                     .setAction(ACTION_START)
                     .putExtra(EXTRA_CASE_ID, caseId.value)
+                    .putExtra(EXTRA_CASE_NAME, caseName)
                     .putExtra(EXTRA_PACKAGE, target.packageName)
                     .putExtra(EXTRA_LABEL, target.label)
                     .putExtra(EXTRA_FRESH_LAUNCH, freshLaunch),

@@ -215,7 +215,7 @@ Gate: **normalization unit-tested against real fixture trees**
 - [ ] Normalization: scroll debounce, text coalescing, wait strategy
 - [ ] Fixture `UiTree` corpus committed from spike 1 dumps
 - [ ] Normalization test suite, high coverage, zero Android deps
-- [ ] Overlay bubble with start / pause / add-assertion / stop
+- [x] Overlay bubble with start / pause / add-assertion / stop — assertion picker still inert (M2)
 - [ ] Step editor: reorder, delete, edit wait, mark optional
 - [ ] Screenshot capture per step + storage decision implemented
 
@@ -293,6 +293,8 @@ Append an entry per decision. Never delete; supersede.
 | 8 | 2026-08-26 | Steps are one JSON column on the case row, not a child table | Steps are only ever read, written and reordered as a whole — no query anywhere asks for steps across cases — so a child table buys join cost and a renumbering transaction per edit. It also makes the row and the M5 JSON export the same bytes | accepted |
 | 9 | 2026-08-26 | A scroll within 800 ms of a tap is discarded as the app's own doing | Tapping a tab makes the pager scroll itself, and the platform reports it identically to a finger drag. Recording both replays both and lands two tabs over. Measured on Clock: one tap produced a tap step *and* a phantom swipe until this rule | accepted |
 | 10 | 2026-08-26 | "Re-run" on a report re-runs the *case*, minting a new run, and pops the report it came from | A run is a past event; it cannot be repeated, only the case it was a run of can. The route was handing back the finished `RunId`, which is why nothing could be done with it. Popping keeps the back stack from accumulating one superseded report per re-run | accepted |
+| 11 | 2026-08-26 | **Decision 6 resolved: the overlay is Compose**, hosted in a `TYPE_APPLICATION_OVERLAY` window from `RecordingService` | The bubble composable already existed and was previewable; the only open question was whether it could be driven from a service. Three hand-rolled ViewTree owners is the whole cost, written once. A plain-View bubble would have meant rebuilding a designed surface to save thirty lines | accepted |
+| 12 | 2026-08-26 | The collapsed bubble gets a **wrap-content window that is moved**, never a full-screen one | A full-screen overlay swallows every touch, and those touches are exactly what the recorder exists to observe — the session would capture nothing while looking like it worked. Only the expanded panel goes full-screen, where blocking is the intent | accepted |
 
 ---
 
@@ -357,6 +359,8 @@ _Append as you hit them. This section is worth more than the rest of the file af
 - **A Room `Flow<T?>` emits `null` for a row that has not been written *yet*, and that is indistinguishable from a row that is gone.** `ReplayRunService` waited on `first { it == null || it.status.isFinished() }` to follow a run to its end; the run publishes itself a moment *after* `runCase` returns, so the null won the race and the foreground service tore itself down **77 ms into a 2,938 ms run** — measured, every time. It looked fine, because the runner has its own app-scoped coroutine and the run finishes anyway. All that is lost is the promise that keeps the process alive, which is invisible until a real device under memory pressure kills a suite at step nine. Wait for a real verdict, never for the absence of one.
 - **The verification for that class of bug is a timestamp, not a screenshot.** `adb logcat -v epoch` plus the run's own `started_at + duration_ms` out of `run-as … sqlite3` puts the service's teardown and the run's lifetime on one clock. Nothing in the UI would ever have shown it.
 - `AccessibilityEvent.className` on an **in-app tab switch** is the *source's* class (`FrameLayout`), not the window's — the usable `DeskClock`-style name only appears on a true window change. So `screenGroup` records `"FrameLayout"` and the step list renders a section header reading **"FRAMELAYOUT"**. The §10 note above says only the window's class is usable; this is the case where even that does not fire.
+- **Never name a composable `Content()` inside `ComposeView.setContent { }`.** The lambda's receiver is the `ComposeView`, which already declares a `@Composable Content()`; a private `Content()` in the enclosing class loses the overload race to it and the view recurses into itself. The result is a `StackOverflowError` hundreds of frames deep whose trace names only Compose internals and your own file, with nothing pointing at a name collision. Cost an install cycle to find.
+- **A floating bubble must not be a full-screen overlay window.** Sizing the window to the bubble and moving it with `updateViewLayout` is not an optimisation — it is the only arrangement in which touches still reach the app underneath, and those touches are the recording. See decision 12.
 - `adb shell input tap` produces a real touch, so it raises `TYPE_VIEW_CLICKED` exactly as a finger does. **The recorder can therefore be driven end-to-end from a shell script** — record, inject, stop, replay, assert — with no human hands on the device. This is how M1 was re-verified and is the cheapest path to a regression harness before the golden apps land.
 
 ---
@@ -366,6 +370,44 @@ _Append as you hit them. This section is worth more than the rest of the file af
 _Newest first. One entry per session._
 
 ```
+### 2026-08-26 — session 6
+Did:
+  - **The overlay bubble is real.** `RecordingOverlayHost` in `:app` puts the existing (and until now
+    entirely dead) `RecordingOverlay` composable into a `TYPE_APPLICATION_OVERLAY` window owned by
+    `RecordingService`. Verified on device over RestroPOS: bubble visible, drag-and-snap, tap to
+    expand, live timer and step count, Stop → confirm → Save case, window removed cleanly.
+    **Settles decision 6 in favour of Compose** (11) and adds the constraint that shapes it (12).
+  - **Delete a test case.** The capability already existed end-to-end — it was reachable only by
+    long-pressing a row and hitting an unlabelled trash icon, with *no confirmation at all*. Added
+    "Delete case" to the case-level overflow menu (which had a `{}` handler and was another dead
+    control) behind a confirmation that names the case, its step count, and whether this is the only
+    copy. Verified: 7 cases → 5, navigating back to the list as the case disappears.
+  - The stop confirmation now names the case rather than the app — `StartedRecording` carries the
+    case name through to the service.
+
+Broke, and what it taught:
+  - The first overlay build died with a `StackOverflowError` on attach. The private composable was
+    named `Content()`, and inside `setContent { }` the receiver is the `ComposeView`, which declares
+    its own `Content()` — the view recursed into itself. The trace named only Compose internals.
+    New gotcha in §10.
+  - The first design would have been a full-screen overlay, which would have been silently
+    catastrophic: it swallows the touches the recorder exists to observe, so every session would
+    have recorded nothing while looking like it worked. The window is sized to the bubble and moved
+    instead. Proven rather than argued — a step was recorded through the bubble on screen.
+
+Still open from session 5, unanswered:
+  - **How to record taps in an app that emits no `TYPE_VIEW_CLICKED`.** This is still the blocker for
+    RestroPOS: 5 taps, including on a real `android.widget.Button`, recorded nothing. The bubble and
+    delete both work, but a case recorded against that app still contains only text steps.
+
+Next:
+  - The tap-recording fork, once decided. Nothing else in M2 matters as much: it is the difference
+    between the recorder working on the user's actual app and not.
+
+Needs my decision:
+  - Unchanged and now urgent: the tap-recording mechanism (session 5's three options).
+  - The "All" tab in the app picker still excludes system apps.
+
 ### 2026-08-26 — session 5
 Did:
   - **Full end-to-end verification of M1 on a device, and it holds.** Not a re-reading of session 4's
@@ -547,8 +589,8 @@ Needs my decision:
 
 ## 12. CURRENT STATE
 
-**Milestone:** M1 complete and independently re-verified end to end on a device (session 5)
-**Next task:** M2 — the overlay (spike 3 first), screenshots, and the fixture corpus
+**Milestone:** M1 complete and re-verified on device; M2 started (overlay done, decision 6 closed)
+**Next task:** the tap-recording fork (blocks real use), then screenshots and the fixture corpus
 **Blocked on:** golden app selection (section 7) for the regression corpus, not for progress
 
 Nothing is fixture-backed any more. A tap recorded in another app is mapped off `AccessibilityNodeInfo`

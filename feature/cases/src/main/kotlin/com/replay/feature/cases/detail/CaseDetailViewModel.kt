@@ -37,6 +37,7 @@ import javax.inject.Inject
 private data class Ephemeral(
     val revealed: Int? = null,
     val menuFor: Int? = null,
+    val overflowOpen: Boolean = false,
     val confirm: CaseDetailConfirm? = null,
 )
 
@@ -71,6 +72,7 @@ class CaseDetailViewModel @Inject constructor(
                 ?.let { index -> case.steps.firstOrNull { it.index == index } }
                 ?.waitLabel()
                 .orEmpty(),
+            overflowOpen = transient.overflowOpen,
             confirm = transient.confirm,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CaseDetailUiState(loading = true))
@@ -85,6 +87,20 @@ class CaseDetailViewModel @Inject constructor(
                 it.copy(menuFor = null, confirm = CaseDetailConfirm.DeleteStep(event.index))
             }
 
+            CaseDetailEvent.OverflowClicked -> ephemeral.update { it.copy(overflowOpen = true) }
+            CaseDetailEvent.OverflowDismissed -> ephemeral.update { it.copy(overflowOpen = false) }
+
+            CaseDetailEvent.DeleteCaseRequested -> ephemeral.update {
+                it.copy(
+                    overflowOpen = false,
+                    confirm = CaseDetailConfirm.DeleteCase(
+                        name = state.value.name,
+                        stepCount = state.value.stepCount,
+                        neverExported = state.value.neverExported,
+                    ),
+                )
+            }
+
             is CaseDetailEvent.ReRecordFromRequested -> ephemeral.update {
                 it.copy(
                     menuFor = null,
@@ -97,6 +113,9 @@ class CaseDetailViewModel @Inject constructor(
             CaseDetailEvent.ConfirmAccepted -> {
                 when (val confirm = ephemeral.value.confirm) {
                     is CaseDetailConfirm.DeleteStep -> deleteStep(confirm.stepIndex)
+                    // The route navigates away on the same event; the row vanishing underneath a
+                    // screen that is already leaving is why this does not also clear the case id.
+                    is CaseDetailConfirm.DeleteCase -> viewModelScope.launch { cases.delete(setOf(caseId)) }
                     // Re-record hands off to :feature:recording via the route.
                     is CaseDetailConfirm.ReRecordFrom, null -> Unit
                 }
@@ -189,6 +208,15 @@ fun CaseDetailRoute(
                 val from = (state.confirm as CaseDetailConfirm.ReRecordFrom).stepIndex
                 state.caseId?.let { onReRecordFrom(it, from) }
                 viewModel.onEvent(event)
+            }
+
+            // The case this screen is *of* is being deleted, so leaving is part of the action rather
+            // than something the user does next: the alternative is a detail screen bound to a row
+            // that no longer exists, which renders as a permanent loading spinner.
+            event is CaseDetailEvent.ConfirmAccepted &&
+                state.confirm is CaseDetailConfirm.DeleteCase -> {
+                viewModel.onEvent(event)
+                onBack()
             }
 
             else -> viewModel.onEvent(event)

@@ -123,6 +123,7 @@ fun ReplayNavHost(
                     RecordingService.start(
                         context = context,
                         caseId = started.caseId,
+                        caseName = started.caseName,
                         target = started.target,
                         freshLaunch = started.precondition == Precondition.FreshLaunch,
                     )

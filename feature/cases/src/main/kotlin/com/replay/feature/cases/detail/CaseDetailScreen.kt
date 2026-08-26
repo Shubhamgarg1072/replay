@@ -113,6 +113,10 @@ fun CaseDetailScreen(
             )
         }
 
+        if (state.overflowOpen) {
+            CaseOverflowMenu(onDismiss = { onEvent(CaseDetailEvent.OverflowDismissed) }, onEvent = onEvent)
+        }
+
         state.confirm?.let { confirm ->
             ConfirmCard(confirm = confirm, onEvent = onEvent, modifier = Modifier.align(Alignment.BottomCenter))
         }
@@ -314,6 +318,40 @@ private fun GroupScrubber(
 }
 
 @Composable
+private fun CaseOverflowMenu(
+    onDismiss: () -> Unit,
+    onEvent: (CaseDetailEvent) -> Unit,
+) {
+    val colors = ReplayTheme.colors
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(colors.scrim)
+            .clickable(onClick = onDismiss),
+    ) {
+        Column(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = 16.dp, top = 64.dp)
+                .width(238.dp)
+                .background(colors.surfaceRaised, RoundedCornerShape(ReplayTheme.radii.menu))
+                .border(1.dp, colors.borderStrong, RoundedCornerShape(ReplayTheme.radii.menu))
+                .padding(6.dp),
+        ) {
+            MenuItem("Export case", onClick = { onEvent(CaseDetailEvent.ExportClicked) }) {
+                Glyph.ArrowUp(colors.textSecondary, size = 12.dp)
+            }
+            Box(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) { HorizontalRule(color = colors.borderStrong) }
+            MenuItem(
+                "Delete case",
+                tint = colors.statusFailedText,
+                onClick = { onEvent(CaseDetailEvent.DeleteCaseRequested) },
+            ) { Glyph.Trash(colors.statusFailedText, size = 12.dp) }
+        }
+    }
+}
+
+@Composable
 private fun StepOverflowMenu(
     stepIndex: Int,
     waitLabel: String,
@@ -405,6 +443,23 @@ private fun ConfirmCard(
             "Delete step ${confirm.stepIndex}?",
             "The remaining steps are renumbered. This cannot be undone.",
             "Delete",
+        )
+
+        is CaseDetailConfirm.DeleteCase -> Triple(
+            "Delete “${confirm.name}”?",
+            buildString {
+                append("All ${confirm.stepCount} steps and this case's run history go with it. ")
+                // There is no backend and no auto-backup, so an export is the only other copy that
+                // can exist. Saying so at the moment of deletion is the only place it still helps.
+                append(
+                    if (confirm.neverExported) {
+                        "It has never been exported, so this is the only copy."
+                    } else {
+                        "Your last export is unaffected."
+                    },
+                )
+            },
+            "Delete case",
         )
     }
 
