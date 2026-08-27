@@ -55,6 +55,34 @@ class ReplayAccessibilityService : AccessibilityService() {
         val (width, height) = screenSize()
         val source: AccessibilityNodeInfo? = runCatching { event.source }.getOrNull()
 
+        // An instrumented Compose app names the element it just dispatched a click for; see
+        // [resolveTag]. Taking that path first is deliberate — when the app tells us which element
+        // was tapped, that is better information than any node the event happens to carry, because
+        // Compose reports the whole host view as the source rather than the control.
+        val tagged = if (kind == InteractionKind.Click) {
+            event.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(::resolveTag)
+        } else {
+            null
+        }
+
+        if (tagged != null) {
+            source?.recycleIfNeeded()
+            bridge.publish(
+                ObservedInteraction(
+                    kind = kind,
+                    packageName = packageName,
+                    atEpochMs = now,
+                    node = tagged.node,
+                    ancestorPath = tagged.ancestorPath,
+                    siblingIndex = tagged.siblingIndex,
+                    windowClassName = event.className?.toString(),
+                    screenWidthPx = width,
+                    screenHeightPx = height,
+                ),
+            )
+            return
+        }
+
         val interaction = if (source == null) {
             ObservedInteraction(
                 kind = kind,
@@ -119,6 +147,75 @@ class ReplayAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * Resolves a tag an instrumented app named in its click event to the live node it refers to.
+     *
+     * **Why this exists.** Jetpack Compose does not emit `TYPE_VIEW_CLICKED` when a human taps —
+     * measured, not assumed: 155 events from Compose taps were all `TYPE_WINDOW_CONTENT_CHANGED`,
+     * while the same taps on classic Views produce clicks. A Compose app is therefore invisible to a
+     * recorder that only listens for click events, which is every case recorded against one coming
+     * back with no taps in it at all.
+     *
+     * There is no way to fix that from outside the app: `onMotionEvent` would consume the touches
+     * before the app under test ever sees them. So an app that wants to be recordable says so, by
+     * dispatching a click event carrying its own `testTag`. This turns that name back into a node,
+     * which is what gives the step real bounds and a real selector instead of a coordinate.
+     *
+     * The walk is affordable here because clicks arrive at human speed. Content-changed events,
+     * which arrive in the hundreds per second, never reach this path.
+     */
+    internal fun resolveTag(tag: String): TaggedNode? {
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return null
+        return root.useNode { r ->
+            // The platform keeps an index for view ids, so try that before walking anything.
+            val indexed = runCatching { r.findAccessibilityNodeInfosByViewId(tag) }.getOrNull().orEmpty()
+            val match = if (indexed.isNotEmpty()) {
+                // Only the first is ours; the rest are live handles and have to be released.
+                indexed.drop(1).forEach { it.recycleIfNeeded() }
+                indexed.first()
+            } else {
+                findTagged(r, tag, depth = 0)
+            }
+
+            match?.useNode { m ->
+                TaggedNode(
+                    node = NodeMapper.toUiNode(m),
+                    ancestorPath = NodeMapper.ancestorPath(m),
+                    siblingIndex = NodeMapper.siblingIndex(m),
+                )
+            }
+        }
+    }
+
+    /**
+     * Depth-first search for the tag, used when the view-id index misses.
+     *
+     * `testTagsAsResourceId` publishes a tag verbatim, but an app may also prefix it the way a real
+     * resource id is (`com.example:id/login_button`), and an app that only sets a content
+     * description still deserves to be found. Every node that is not the answer is released before
+     * returning.
+     */
+    private fun findTagged(node: AccessibilityNodeInfo, tag: String, depth: Int): AccessibilityNodeInfo? {
+        if (depth > MAX_TAG_DEPTH) return null
+
+        val id = node.viewIdResourceName
+        if (id == tag || id?.endsWith("/$tag") == true || node.contentDescription?.toString() == tag) {
+            // Handed back to the caller, which owns it from here.
+            return runCatching { AccessibilityNodeInfo.obtain(node) }.getOrNull()
+        }
+
+        for (index in 0 until node.childCount) {
+            val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+            val found = try {
+                findTagged(child, tag, depth + 1)
+            } finally {
+                child.recycleIfNeeded()
+            }
+            if (found != null) return found
+        }
+        return null
+    }
+
     fun foregroundPackage(): String? =
         runCatching { rootInActiveWindow }.getOrNull()?.useNode { it.packageName?.toString() }
 
@@ -142,6 +239,16 @@ class ReplayAccessibilityService : AccessibilityService() {
         }
     }
 }
+
+/** A node an instrumented app named, already mapped off Android types. */
+internal class TaggedNode(
+    val node: com.replay.domain.model.UiNode,
+    val ancestorPath: List<String>,
+    val siblingIndex: Int?,
+)
+
+/** Deep enough for any real hierarchy, bounded so a cyclic tree cannot take the service down. */
+private const val MAX_TAG_DEPTH = 60
 
 // ─────────────────────────── event mapping ───────────────────────────
 

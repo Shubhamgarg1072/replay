@@ -76,13 +76,51 @@ class StepAccumulatorTest {
     }
 
     @Test
+    fun `a value typed on after a long pause continues the same step`() {
+        val field = node(id = "com.shop:id/user", className = "android.widget.EditText")
+        val steps = accumulate(
+            typed(field, "supervisor2_777", at = 0),
+            typed(field, "supervisor2_7777", at = 30_000),
+        )
+
+        assertEquals(1, steps.size)
+        assertEquals(Action.TypeText("supervisor2_7777"), steps.single().action)
+    }
+
+    @Test
+    fun `backspacing after a long pause also continues the same step`() {
+        val field = node(id = "com.shop:id/user")
+        val steps = accumulate(
+            typed(field, "supervisor22", at = 0),
+            typed(field, "supervisor2", at = 30_000),
+        )
+
+        assertEquals(1, steps.size)
+        assertEquals(Action.TypeText("supervisor2"), steps.single().action)
+    }
+
+    @Test
+    fun `a vault reference survives being recorded into a different case`() {
+        val field = node(id = "com.shop:id/password", isPassword = true)
+        fun refFor(case: String): String {
+            val accumulator = StepAccumulator(CaseId(case))
+            accumulator.accept(typed(field, "hunter2", at = 0, isPassword = true))
+            return (accumulator.steps().single().action as Action.SensitiveInput).vaultRef
+        }
+
+        // Re-recording a flow must not orphan the secret the user already stored.
+        assertEquals(refFor("case-1"), refFor("case-2"))
+    }
+
+    @Test
     fun `a password field never stores what was typed`() {
         val field = node(id = "com.shop:id/password", isPassword = true)
         val steps = accumulate(typed(field, "hunter2", at = 0, isPassword = true))
 
         val action = steps.single().action
         assertTrue(action is Action.SensitiveInput)
-        assertTrue((action as Action.SensitiveInput).vaultRef.startsWith("case-1"))
+        // Named for the app and field, not the case — see vaultRefFor.
+        assertEquals("com.shop/secret_1", (action as Action.SensitiveInput).vaultRef)
         assertTrue(steps.single().toString().contains("hunter2").not())
         assertNull(steps.single().screenshotRef)
     }

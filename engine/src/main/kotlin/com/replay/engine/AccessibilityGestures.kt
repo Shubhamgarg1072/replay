@@ -14,6 +14,7 @@ import com.replay.domain.model.Point
 import com.replay.domain.port.GestureOutcome
 import com.replay.domain.port.GesturePort
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
@@ -63,18 +64,52 @@ class AccessibilityGestures @Inject constructor(
      */
     override suspend fun typeText(text: String): GestureOutcome = withContext(dispatchers.default) {
         val service = bridge.service.value ?: return@withContext notConnected()
-        val focused: AccessibilityNodeInfo = service.focusedInput()
+
+        // Focus arrives *after* the tap that requested it, and how long after is the keyboard's
+        // business, not ours. Asking once and giving up produced "No input is focused" on two runs
+        // out of three against the same screen — the tap had landed, the field just was not focused
+        // yet. Waiting for the tree to go quiet instead does not help: an IME animating in keeps it
+        // busy for longer than the wait, so the check fires at the worst possible moment.
+        val focused = awaitFocusedInput(service)
             ?: return@withContext GestureOutcome.Rejected("No input is focused")
 
         focused.useNode { node ->
+            // Some fields only accept text once they hold input focus in their own right; asking
+            // costs nothing when they already do.
+            runCatching { node.performAction(AccessibilityNodeInfo.ACTION_FOCUS) }
+
             val arguments = Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
             }
-            if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)) {
+
+            // The first attempt can lose to a field still being rebuilt underneath it — a validation
+            // listener or a re-render swaps the node out. refresh() re-reads the live state before
+            // trying again, which is the difference between a retry and repeating a stale call.
+            var accepted = runCatching { node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments) }
+                .getOrDefault(false)
+            if (!accepted) {
+                runCatching { node.refresh() }
+                accepted = runCatching { node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments) }
+                    .getOrDefault(false)
+            }
+
+            if (accepted) {
                 GestureOutcome.Completed
             } else {
                 GestureOutcome.Rejected("The focused field refused ACTION_SET_TEXT")
             }
+        }
+    }
+
+    /** Polls for an input-focused node, because focus follows the tap rather than accompanying it. */
+    private suspend fun awaitFocusedInput(
+        service: ReplayAccessibilityService,
+    ): AccessibilityNodeInfo? {
+        val deadline = System.currentTimeMillis() + FOCUS_WAIT_MS
+        while (true) {
+            service.focusedInput()?.let { return it }
+            if (System.currentTimeMillis() >= deadline) return null
+            delay(FOCUS_POLL_MS)
         }
     }
 
@@ -171,5 +206,9 @@ class AccessibilityGestures @Inject constructor(
 
         /** Beyond this the platform stops treating a stroke as a fling. */
         const val FLING_MAX_MS = 150L
+
+        /** How long to wait for the keyboard to hand focus to the field the tap just hit. */
+        const val FOCUS_WAIT_MS = 2_500L
+        const val FOCUS_POLL_MS = 60L
     }
 }

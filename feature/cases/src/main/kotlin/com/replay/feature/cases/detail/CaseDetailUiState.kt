@@ -20,6 +20,14 @@ data class StepRowUi(
     val isOptional: Boolean = false,
     /** Value lives in the credential vault; the step stores only the reference name. */
     val isSensitive: Boolean = false,
+    /**
+     * A sensitive step whose vault entry has no value yet.
+     *
+     * Surfaced on the row because the alternative is discovering it mid-run: the step fails with
+     * "No vault entry named …" and every step after it is skipped, which reads as a broken case
+     * rather than an unfilled one.
+     */
+    val secretMissing: Boolean = false,
     val hasScreenshot: Boolean = true,
     /** Set when the last run failed here; drives the failed rule and the red subtitle. */
     val failure: String? = null,
@@ -74,11 +82,17 @@ data class CaseDetailUiState(
     val menuWaitLabel: String = "",
     /** The case-level overflow menu, which is where destructive case actions live. */
     val overflowOpen: Boolean = false,
+    /** Step index whose credential is being entered, with the vault name it will be stored under. */
+    val secretPrompt: SecretPrompt? = null,
     val confirm: CaseDetailConfirm? = null,
     val loading: Boolean = false,
 ) {
     val groupTitles: List<String> get() = groups.map { it.title }
 }
+
+/** An open "enter the value for this step" prompt. */
+@Immutable
+data class SecretPrompt(val stepIndex: Int, val vaultRef: String, val alreadySet: Boolean)
 
 sealed interface CaseDetailEvent {
     data object BackClicked : CaseDetailEvent
@@ -97,6 +111,9 @@ sealed interface CaseDetailEvent {
     data class EditWaitClicked(val index: Int) : CaseDetailEvent
     data class MarkOptionalToggled(val index: Int) : CaseDetailEvent
     data class MarkSensitiveToggled(val index: Int) : CaseDetailEvent
+    data class SetSecretRequested(val index: Int) : CaseDetailEvent
+    data class SecretEntered(val value: String) : CaseDetailEvent
+    data object SecretDismissed : CaseDetailEvent
     data object ExportClicked : CaseDetailEvent
     data class InsertAssertionAbove(val index: Int) : CaseDetailEvent
     data class ReRecordFromRequested(val index: Int) : CaseDetailEvent

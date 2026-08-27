@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,6 +116,10 @@ fun CaseDetailScreen(
 
         if (state.overflowOpen) {
             CaseOverflowMenu(onDismiss = { onEvent(CaseDetailEvent.OverflowDismissed) }, onEvent = onEvent)
+        }
+
+        state.secretPrompt?.let { prompt ->
+            SecretPromptCard(prompt = prompt, onEvent = onEvent, modifier = Modifier.align(Alignment.BottomCenter))
         }
 
         state.confirm?.let { confirm ->
@@ -275,10 +280,19 @@ private fun SwipeableStepRow(
                 kind = step.kind,
                 title = step.title,
                 subtitleTag = if (step.isSensitive) "VAULT" else step.selectorTag,
-                subtitle = step.failure ?: step.waitLabel,
-                subtitleColor = if (step.failure != null) colors.statusFailedText else null,
+                // A sensitive step with no stored value cannot pass, and it takes every step after
+                // it down as Skipped. Saying so on the row turns a mid-run failure into something
+                // fixable before the run starts.
+                subtitle = step.failure
+                    ?: "No value set — the run will fail here".takeIf { step.secretMissing }
+                    ?: step.waitLabel,
+                subtitleColor = if (step.failure != null || step.secretMissing) {
+                    colors.statusFailedText
+                } else {
+                    null
+                },
                 accentRule = when {
-                    step.failure != null -> colors.statusFailed
+                    step.failure != null || step.secretMissing -> colors.statusFailed
                     step.isAssertion -> colors.accent
                     else -> null
                 },
@@ -314,6 +328,80 @@ private fun GroupScrubber(
                 )
                 .clickable { onSelect(index) },
         )
+    }
+}
+
+/**
+ * Where a credential actually gets supplied.
+ *
+ * A sensitive step stores only a vault reference, which is what makes a case safe to share — and,
+ * until this existed, what made one impossible to run: the step failed with "No vault entry named …"
+ * and there was no screen anywhere on which to create one.
+ *
+ * The value goes straight to the vault under the step's own reference name. It is never written back
+ * onto the step, so it stays out of the database row and out of the M5 JSON export.
+ */
+@Composable
+private fun SecretPromptCard(
+    prompt: SecretPrompt,
+    onEvent: (CaseDetailEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ReplayTheme.colors
+    var value by androidx.compose.runtime.saveable.rememberSaveable(prompt.vaultRef) {
+        androidx.compose.runtime.mutableStateOf("")
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(colors.scrim)
+            .clickable { onEvent(CaseDetailEvent.SecretDismissed) },
+    ) {
+        Column(
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 22.dp)
+                .background(colors.surfaceRaised, RoundedCornerShape(ReplayTheme.radii.menu))
+                .border(1.dp, colors.borderStrong, RoundedCornerShape(ReplayTheme.radii.menu))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ReplayText("Value for step ${prompt.stepIndex}", ReplayTheme.typography.rowTitle)
+            ReplayText(
+                if (prompt.alreadySet) {
+                    "A value is already stored for \"${prompt.vaultRef}\". Entering a new one replaces it."
+                } else {
+                    "Stored on this device only, under \"${prompt.vaultRef}\". It never enters the case, " +
+                        "the database row or an export."
+                },
+                ReplayTheme.typography.bodySmall,
+                color = colors.textTertiary,
+            )
+            androidx.compose.material3.OutlinedTextField(
+                value = value,
+                onValueChange = { value = it },
+                singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton(
+                    label = "Cancel",
+                    onClick = { onEvent(CaseDetailEvent.SecretDismissed) },
+                    modifier = Modifier.weight(1f),
+                )
+                PrimaryButton(
+                    label = "Save value",
+                    onClick = { onEvent(CaseDetailEvent.SecretEntered(value)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 }
 
@@ -382,6 +470,9 @@ private fun StepOverflowMenu(
             }
             MenuItem("Mark sensitive", onClick = { onEvent(CaseDetailEvent.MarkSensitiveToggled(stepIndex)) }) {
                 Glyph.Lock(colors.textSecondary, size = 12.dp)
+            }
+            MenuItem("Set value", onClick = { onEvent(CaseDetailEvent.SetSecretRequested(stepIndex)) }) {
+                Glyph.Keyboard(colors.textSecondary, size = 12.dp)
             }
             MenuItem("Insert assertion above", onClick = { onEvent(CaseDetailEvent.InsertAssertionAbove(stepIndex)) }) {
                 com.replay.core.designsystem.component.AssertMark(colors.textSecondary)

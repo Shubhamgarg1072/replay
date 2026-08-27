@@ -92,13 +92,23 @@ class StepAccumulator(
         val key = selector.key()
         val text = interaction.text.orEmpty()
 
-        val continuing = key == lastTypedSelectorKey &&
-            interaction.atEpochMs - lastInteractionAt <= typingDebounceMs &&
-            steps.lastOrNull()?.action.isTyping()
+        val previousText = (steps.lastOrNull()?.action as? Action.TypeText)?.text
+        val sameField = key == lastTypedSelectorKey && steps.lastOrNull()?.action.isTyping()
+
+        // A value that grows out of the previous one — or shrinks back into it, which is a
+        // backspace — is the same entry still being typed, however long the human paused partway.
+        // Time alone was the whole test before, and a credential typed with a two-second pause in
+        // the middle recorded as two steps: "supervisor2_777" and then "supervisor2_7777".
+        // A genuinely new entry ("shoe" then "boot") shares no such prefix and still splits.
+        val stillSameValue = previousText != null &&
+            (text.startsWith(previousText) || previousText.startsWith(text))
+        val withinPause = interaction.atEpochMs - lastInteractionAt <= typingDebounceMs
+        // A masked field carries no text to compare, so same-field is all there is to go on.
+        val continuing = sameField && (withinPause || stillSameValue || interaction.isPassword)
 
         val action = if (interaction.isPassword) {
             // The value is never carried, not even in memory long enough to be swapped out later.
-            Action.SensitiveInput(vaultRef = "${caseId.value}_step_${if (continuing) steps.size else steps.size + 1}")
+            Action.SensitiveInput(vaultRef = interaction.vaultRefFor(continuing))
         } else {
             Action.TypeText(text)
         }
@@ -170,6 +180,21 @@ class StepAccumulator(
     // ─────────────────────────── helpers ───────────────────────────
 
     private fun Action?.isTyping(): Boolean = this is Action.TypeText || this is Action.SensitiveInput
+
+    /**
+     * Names the vault entry after the *app and field*, never the case.
+     *
+     * Keying it to the case id meant every re-record minted a fresh reference, so the password the
+     * user had already stored no longer resolved and the case failed with "No vault entry named …".
+     * QA re-records constantly; a credential that has to be re-entered every time is one nobody will
+     * keep entering. Named this way, one stored secret serves every case recorded against the app.
+     */
+    private fun ObservedInteraction.vaultRefFor(continuing: Boolean): String {
+        val existing = steps.count { it.action is Action.SensitiveInput }
+        val replacingLast = continuing && steps.lastOrNull()?.action is Action.SensitiveInput
+        val ordinal = if (replacingLast) existing else existing + 1
+        return "$packageName/secret_$ordinal"
+    }
 
     /** Identity of the field being typed into, independent of its changing text. */
     private fun Selector.key(): String =

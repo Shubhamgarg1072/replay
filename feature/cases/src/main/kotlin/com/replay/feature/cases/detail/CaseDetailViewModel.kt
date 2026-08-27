@@ -17,6 +17,7 @@ import com.replay.domain.model.Status
 import com.replay.domain.model.Step
 import com.replay.domain.model.TestCase
 import com.replay.domain.model.WaitStrategy
+import com.replay.domain.port.CredentialVault
 import com.replay.domain.port.RunRepository
 import com.replay.domain.port.TestCaseRepository
 import com.replay.domain.usecase.asSeconds
@@ -38,6 +39,7 @@ private data class Ephemeral(
     val revealed: Int? = null,
     val menuFor: Int? = null,
     val overflowOpen: Boolean = false,
+    val secretFor: Int? = null,
     val confirm: CaseDetailConfirm? = null,
 )
 
@@ -45,6 +47,7 @@ private data class Ephemeral(
 class CaseDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val cases: TestCaseRepository,
+    private val vault: CredentialVault,
     runs: RunRepository,
 ) : ViewModel() {
 
@@ -55,7 +58,8 @@ class CaseDetailViewModel @Inject constructor(
         cases.observeCase(caseId),
         runs.observeLatestRunFor(caseId),
         ephemeral,
-    ) { case, lastRun, transient ->
+        vault.observeEntryNames(),
+    ) { case, lastRun, transient, secretNames ->
         if (case == null) return@combine CaseDetailUiState(loading = true)
 
         val failedStep = lastRun?.stepResults?.firstOrNull { it.status == Status.Failed }
@@ -65,6 +69,7 @@ class CaseDetailViewModel @Inject constructor(
             failedStepIndex = failedStep?.stepIndex,
             failureMessage = failedStep?.error?.message,
             now = System.currentTimeMillis(),
+            filledSecrets = secretNames.toSet(),
         ).copy(
             revealedStepIndex = transient.revealed,
             menuStepIndex = transient.menuFor,
@@ -73,6 +78,10 @@ class CaseDetailViewModel @Inject constructor(
                 ?.waitLabel()
                 .orEmpty(),
             overflowOpen = transient.overflowOpen,
+            secretPrompt = transient.secretFor?.let { index ->
+                val ref = (case.steps.firstOrNull { it.index == index }?.action as? Action.SensitiveInput)?.vaultRef
+                ref?.let { SecretPrompt(index, it, alreadySet = it in secretNames) }
+            },
             confirm = transient.confirm,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CaseDetailUiState(loading = true))
@@ -120,6 +129,19 @@ class CaseDetailViewModel @Inject constructor(
                     is CaseDetailConfirm.ReRecordFrom, null -> Unit
                 }
                 ephemeral.update { it.copy(confirm = null, revealed = null) }
+            }
+
+            is CaseDetailEvent.SetSecretRequested ->
+                ephemeral.update { it.copy(menuFor = null, secretFor = event.index) }
+
+            CaseDetailEvent.SecretDismissed -> ephemeral.update { it.copy(secretFor = null) }
+
+            is CaseDetailEvent.SecretEntered -> {
+                val prompt = state.value.secretPrompt
+                if (prompt != null && event.value.isNotEmpty()) {
+                    viewModelScope.launch { vault.put(prompt.vaultRef, event.value) }
+                }
+                ephemeral.update { it.copy(secretFor = null) }
             }
 
             is CaseDetailEvent.MarkSensitiveToggled -> {
@@ -232,6 +254,7 @@ internal fun TestCase.toUiState(
     failedStepIndex: Int?,
     failureMessage: String?,
     now: Long,
+    filledSecrets: Set<String> = emptySet(),
 ): CaseDetailUiState {
     val groups = steps
         .groupBy { it.screenGroup ?: "Steps" }
@@ -249,6 +272,8 @@ internal fun TestCase.toUiState(
                         isAssertion = step.action is Action.Assert,
                         isOptional = step.isOptional,
                         isSensitive = step.action is Action.SensitiveInput,
+                        secretMissing = (step.action as? Action.SensitiveInput)
+                            ?.let { it.vaultRef !in filledSecrets } == true,
                         hasScreenshot = step.action !is Action.Assert,
                         failure = failureMessage.takeIf { step.index == failedStepIndex },
                     )
