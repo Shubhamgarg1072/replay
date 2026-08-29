@@ -1,0 +1,276 @@
+{
+  "packageName": "com.adr.assisted",
+  "screenWidthPx": 1920,
+  "screenHeightPx": 1080,
+  "root": {
+    "className": "android.widget.FrameLayout",
+    "bounds": {
+      "left": 0,
+      "top": 0,
+      "right": 1920,
+      "bottom": 1080
+    },
+    "children": [
+      {
+        "className": "android.widget.LinearLayout",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1032
+        },
+        "children": [
+          {
+            "className": "android.widget.FrameLayout",
+            "bounds": {
+              "left": 0,
+              "top": 0,
+              "right": 1920,
+              "bottom": 1032
+            },
+            "children": [
+              {
+                "className": "android.widget.LinearLayout",
+                "resourceId": "com.adr.assisted:id/action_bar_root",
+                "bounds": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 1920,
+                  "bottom": 1032
+                },
+                "children": [
+                  {
+                    "className": "android.widget.FrameLayout",
+                    "resourceId": "android:id/content",
+                    "bounds": {
+                      "left": 0,
+                      "top": 0,
+                      "right": 1920,
+                      "bottom": 1032
+                    },
+                    "children": [
+                      {
+                        "className": "androidx.compose.ui.platform.ComposeView",
+                        "bounds": {
+                          "left": 0,
+                          "top": 0,
+                          "right": 1920,
+                          "bottom": 1032
+                        },
+                        "children": [
+                          {
+                            "className": "android.view.View",
+                            "bounds": {
+                              "left": 0,
+                              "top": 0,
+                              "right": 1920,
+                              "bottom": 1032
+                            },
+                            "children": [
+                              {
+                                "className": "android.view.View",
+                                "bounds": {
+                                  "left": 0,
+                                  "top": 0,
+                                  "right": 1920,
+                                  "bottom": 1032
+                                },
+                                "children": [
+                                  {
+                                    "className": "android.view.View",
+                                    "bounds": {
+                                      "left": 0,
+                                      "top": 0,
+                                      "right": 1920,
+                                      "bottom": 1032
+                                    },
+                                    "children": [
+                                      {
+                                        "className": "android.view.View",
+                                        "bounds": {
+                                          "left": 0,
+                                          "top": 0,
+                                          "right": 1920,
+                                          "bottom": 1032
+                                        },
+                                        "children": [
+                                          {
+                                            "className": "android.view.View",
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 0,
+                                              "right": 1920,
+                                              "bottom": 1032
+                                            },
+                                            "children": [
+                                              {
+                                                "className": "android.view.View",
+                                                "bounds": {
+                                                  "left": 0,
+                                                  "top": 0,
+                                                  "right": 1920,
+                                                  "bottom": 1032
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.view.View",
+                                                    "bounds": {
+                                                      "left": 29,
+                                                      "top": 22,
+                                                      "right": 1891,
+                                                      "bottom": 94
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "className": "android.widget.ImageView",
+                                                        "contentDesc": "Back",
+                                                        "bounds": {
+                                                          "left": 29,
+                                                          "top": 22,
+                                                          "right": 101,
+                                                          "bottom": 94
+                                                        },
+                                                        "isClickable": true
+                                                      },
+                                                      {
+                                                        "className": "android.widget.TextView",
+                                                        "text": "Select Order Mode",
+                                                        "bounds": {
+                                                          "left": 123,
+                                                          "top": 41,
+                                                          "right": 1797,
+                                                          "bottom": 75
+                                                        }
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "className": "android.view.View",
+                                                    "bounds": {
+                                                      "left": 29,
+                                                      "top": 147,
+                                                      "right": 1891,
+                                                      "bottom": 1003
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "className": "android.view.View",
+                                                        "bounds": {
+                                                          "left": 590,
+                                                          "top": 396,
+                                                          "right": 949,
+                                                          "bottom": 755
+                                                        },
+                                                        "isClickable": true,
+                                                        "children": [
+                                                          {
+                                                            "className": "android.view.View",
+                                                            "contentDesc": "Pickup",
+                                                            "bounds": {
+                                                              "left": 698,
+                                                              "top": 465,
+                                                              "right": 842,
+                                                              "bottom": 609
+                                                            }
+                                                          },
+                                                          {
+                                                            "className": "android.widget.TextView",
+                                                            "text": "Pickup",
+                                                            "bounds": {
+                                                              "left": 726,
+                                                              "top": 623,
+                                                              "right": 813,
+                                                              "bottom": 657
+                                                            }
+                                                          },
+                                                          {
+                                                            "className": "android.widget.TextView",
+                                                            "text": "Used for in store take away orders",
+                                                            "bounds": {
+                                                              "left": 625,
+                                                              "top": 664,
+                                                              "right": 914,
+                                                              "bottom": 687
+                                                            }
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "className": "android.view.View",
+                                                        "bounds": {
+                                                          "left": 971,
+                                                          "top": 396,
+                                                          "right": 1330,
+                                                          "bottom": 755
+                                                        },
+                                                        "isClickable": true,
+                                                        "children": [
+                                                          {
+                                                            "className": "android.view.View",
+                                                            "contentDesc": "DineIn",
+                                                            "bounds": {
+                                                              "left": 1079,
+                                                              "top": 465,
+                                                              "right": 1223,
+                                                              "bottom": 609
+                                                            }
+                                                          },
+                                                          {
+                                                            "className": "android.widget.TextView",
+                                                            "text": "DineIn",
+                                                            "bounds": {
+                                                              "left": 1111,
+                                                              "top": 623,
+                                                              "right": 1191,
+                                                              "bottom": 657
+                                                            }
+                                                          },
+                                                          {
+                                                            "className": "android.widget.TextView",
+                                                            "text": "Used for DineIn orders",
+                                                            "bounds": {
+                                                              "left": 1056,
+                                                              "top": 664,
+                                                              "right": 1246,
+                                                              "bottom": 687
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "className": "android.view.View",
+        "resourceId": "android:id/navigationBarBackground",
+        "bounds": {
+          "left": 0,
+          "top": 1032,
+          "right": 1920,
+          "bottom": 1080
+        }
+      }
+    ]
+  }
+}

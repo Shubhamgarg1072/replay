@@ -1,0 +1,346 @@
+{
+  "packageName": "com.adr.assisted",
+  "screenWidthPx": 1920,
+  "screenHeightPx": 1080,
+  "root": {
+    "className": "android.widget.FrameLayout",
+    "bounds": {
+      "left": 0,
+      "top": 0,
+      "right": 1920,
+      "bottom": 1080
+    },
+    "children": [
+      {
+        "className": "android.widget.LinearLayout",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1032
+        },
+        "children": [
+          {
+            "className": "android.widget.FrameLayout",
+            "bounds": {
+              "left": 0,
+              "top": 0,
+              "right": 1920,
+              "bottom": 1032
+            },
+            "children": [
+              {
+                "className": "android.widget.LinearLayout",
+                "resourceId": "com.adr.assisted:id/action_bar_root",
+                "bounds": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 1920,
+                  "bottom": 1032
+                },
+                "children": [
+                  {
+                    "className": "android.widget.FrameLayout",
+                    "resourceId": "android:id/content",
+                    "bounds": {
+                      "left": 0,
+                      "top": 0,
+                      "right": 1920,
+                      "bottom": 1032
+                    },
+                    "children": [
+                      {
+                        "className": "androidx.compose.ui.platform.ComposeView",
+                        "bounds": {
+                          "left": 0,
+                          "top": 0,
+                          "right": 1920,
+                          "bottom": 1032
+                        },
+                        "children": [
+                          {
+                            "className": "android.view.View",
+                            "bounds": {
+                              "left": 0,
+                              "top": 0,
+                              "right": 1920,
+                              "bottom": 1032
+                            },
+                            "children": [
+                              {
+                                "className": "android.view.View",
+                                "bounds": {
+                                  "left": 0,
+                                  "top": 0,
+                                  "right": 1920,
+                                  "bottom": 1032
+                                },
+                                "children": [
+                                  {
+                                    "className": "android.view.View",
+                                    "bounds": {
+                                      "left": 0,
+                                      "top": 0,
+                                      "right": 1920,
+                                      "bottom": 1032
+                                    },
+                                    "isClickable": true,
+                                    "children": [
+                                      {
+                                        "className": "android.view.View",
+                                        "bounds": {
+                                          "left": 0,
+                                          "top": 0,
+                                          "right": 1920,
+                                          "bottom": 1032
+                                        }
+                                      },
+                                      {
+                                        "className": "android.view.View",
+                                        "bounds": {
+                                          "left": 605,
+                                          "top": 265,
+                                          "right": 1315,
+                                          "bottom": 768
+                                        },
+                                        "children": [
+                                          {
+                                            "className": "android.widget.TextView",
+                                            "text": "User Login",
+                                            "bounds": {
+                                              "left": 634,
+                                              "top": 294,
+                                              "right": 768,
+                                              "bottom": 328
+                                            }
+                                          },
+                                          {
+                                            "className": "android.widget.TextView",
+                                            "text": "Enter your employee id & password to login",
+                                            "bounds": {
+                                              "left": 634,
+                                              "top": 332,
+                                              "right": 1080,
+                                              "bottom": 360
+                                            }
+                                          },
+                                          {
+                                            "className": "android.widget.EditText",
+                                            "bounds": {
+                                              "left": 634,
+                                              "top": 374,
+                                              "right": 1286,
+                                              "bottom": 460
+                                            },
+                                            "isClickable": true,
+                                            "isEditable": true,
+                                            "children": [
+                                              {
+                                                "className": "android.view.View",
+                                                "bounds": {
+                                                  "left": 634,
+                                                  "top": 374,
+                                                  "right": 1286,
+                                                  "bottom": 460
+                                                }
+                                              },
+                                              {
+                                                "className": "android.view.View",
+                                                "bounds": {
+                                                  "left": 658,
+                                                  "top": 381,
+                                                  "right": 1262,
+                                                  "bottom": 453
+                                                }
+                                              },
+                                              {
+                                                "className": "android.view.View",
+                                                "bounds": {
+                                                  "left": 658,
+                                                  "top": 381,
+                                                  "right": 883,
+                                                  "bottom": 453
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "text": "Enter Employee Id",
+                                                    "bounds": {
+                                                      "left": 658,
+                                                      "top": 400,
+                                                      "right": 883,
+                                                      "bottom": 434
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "className": "android.widget.EditText",
+                                            "bounds": {
+                                              "left": 634,
+                                              "top": 471,
+                                              "right": 1286,
+                                              "bottom": 557
+                                            },
+                                            "isClickable": true,
+                                            "isEditable": true,
+                                            "isPassword": true,
+                                            "children": [
+                                              {
+                                                "className": "android.view.View",
+                                                "bounds": {
+                                                  "left": 634,
+                                                  "top": 471,
+                                                  "right": 1286,
+                                                  "bottom": 557
+                                                }
+                                              },
+                                              {
+                                                "className": "android.view.View",
+                                                "bounds": {
+                                                  "left": 658,
+                                                  "top": 478,
+                                                  "right": 1208,
+                                                  "bottom": 550
+                                                }
+                                              },
+                                              {
+                                                "className": "android.view.View",
+                                                "bounds": {
+                                                  "left": 658,
+                                                  "top": 478,
+                                                  "right": 852,
+                                                  "bottom": 550
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "text": "Enter Password",
+                                                    "bounds": {
+                                                      "left": 658,
+                                                      "top": 497,
+                                                      "right": 852,
+                                                      "bottom": 531
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "className": "android.widget.Button",
+                                                "bounds": {
+                                                  "left": 1214,
+                                                  "top": 478,
+                                                  "right": 1286,
+                                                  "bottom": 550
+                                                },
+                                                "isClickable": true
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "className": "android.view.View",
+                                            "bounds": {
+                                              "left": 634,
+                                              "top": 575,
+                                              "right": 1286,
+                                              "bottom": 661
+                                            },
+                                            "isClickable": true,
+                                            "children": [
+                                              {
+                                                "className": "android.widget.TextView",
+                                                "text": "LOGIN",
+                                                "bounds": {
+                                                  "left": 924,
+                                                  "top": 604,
+                                                  "right": 997,
+                                                  "bottom": 633
+                                                }
+                                              },
+                                              {
+                                                "className": "android.widget.Button",
+                                                "bounds": {
+                                                  "left": 634,
+                                                  "top": 575,
+                                                  "right": 1286,
+                                                  "bottom": 661
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "className": "android.view.View",
+                                            "bounds": {
+                                              "left": 648,
+                                              "top": 673,
+                                              "right": 1272,
+                                              "bottom": 745
+                                            },
+                                            "children": [
+                                              {
+                                                "className": "android.view.View",
+                                                "bounds": {
+                                                  "left": 648,
+                                                  "top": 673,
+                                                  "right": 1272,
+                                                  "bottom": 745
+                                                },
+                                                "isClickable": true,
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "text": "[DEBUG] Info",
+                                                    "bounds": {
+                                                      "left": 648,
+                                                      "top": 695,
+                                                      "right": 779,
+                                                      "bottom": 723
+                                                    }
+                                                  },
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "text": "\u25b6",
+                                                    "bounds": {
+                                                      "left": 1249,
+                                                      "top": 693,
+                                                      "right": 1272,
+                                                      "bottom": 725
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "className": "android.view.View",
+        "resourceId": "android:id/navigationBarBackground",
+        "bounds": {
+          "left": 0,
+          "top": 1032,
+          "right": 1920,
+          "bottom": 1080
+        }
+      }
+    ]
+  }
+}

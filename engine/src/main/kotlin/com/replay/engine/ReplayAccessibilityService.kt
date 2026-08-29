@@ -12,6 +12,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.annotation.RequiresApi
 import com.replay.domain.model.InteractionKind
 import com.replay.domain.model.ObservedInteraction
 import com.replay.domain.model.Point
@@ -218,6 +219,7 @@ class ReplayAccessibilityService : AccessibilityService() {
         if (enabled) startTouchCapture() else stopTouchCapture()
     }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun startTouchCapture() {
         if (touchCallback != null) return
         val controller = runCatching {
@@ -251,6 +253,11 @@ class ReplayAccessibilityService : AccessibilityService() {
     private fun stopTouchCapture() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val callback = touchCallback ?: return
+        unregister(callback)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun unregister(callback: TouchInteractionController.Callback) {
         touchCallback = null
         pendingTouch = null
         runCatching {

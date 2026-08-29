@@ -1,0 +1,612 @@
+{
+  "packageName": "com.android.settings",
+  "screenWidthPx": 1920,
+  "screenHeightPx": 1080,
+  "root": {
+    "className": "android.widget.FrameLayout",
+    "bounds": {
+      "left": 0,
+      "top": 0,
+      "right": 1920,
+      "bottom": 1080
+    },
+    "children": [
+      {
+        "className": "android.widget.LinearLayout",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1080
+        },
+        "children": [
+          {
+            "className": "android.widget.FrameLayout",
+            "resourceId": "android:id/content",
+            "bounds": {
+              "left": 0,
+              "top": 0,
+              "right": 1920,
+              "bottom": 1080
+            },
+            "children": [
+              {
+                "className": "android.widget.ScrollView",
+                "resourceId": "com.android.settings:id/settings_homepage_container",
+                "bounds": {
+                  "left": 0,
+                  "top": 36,
+                  "right": 1920,
+                  "bottom": 1032
+                },
+                "isScrollable": true,
+                "children": [
+                  {
+                    "className": "android.widget.LinearLayout",
+                    "resourceId": "com.android.settings:id/app_bar",
+                    "bounds": {
+                      "left": 0,
+                      "top": 36,
+                      "right": 1920,
+                      "bottom": 403
+                    },
+                    "children": [
+                      {
+                        "className": "android.widget.LinearLayout",
+                        "resourceId": "com.android.settings:id/app_bar_container",
+                        "bounds": {
+                          "left": 0,
+                          "top": 36,
+                          "right": 1920,
+                          "bottom": 403
+                        },
+                        "children": [
+                          {
+                            "className": "android.widget.LinearLayout",
+                            "resourceId": "com.android.settings:id/homepage_app_bar_regular_phone_view",
+                            "bounds": {
+                              "left": 0,
+                              "top": 36,
+                              "right": 1920,
+                              "bottom": 403
+                            },
+                            "children": [
+                              {
+                                "className": "android.widget.ImageView",
+                                "resourceId": "com.android.settings:id/account_avatar",
+                                "contentDesc": "Profile picture, double tap to open Google Account",
+                                "bounds": {
+                                  "left": 1812,
+                                  "top": 120,
+                                  "right": 1884,
+                                  "bottom": 192
+                                },
+                                "isClickable": true
+                              },
+                              {
+                                "className": "android.widget.TextView",
+                                "resourceId": "com.android.settings:id/homepage_title",
+                                "text": "Settings",
+                                "bounds": {
+                                  "left": 36,
+                                  "top": 192,
+                                  "right": 234,
+                                  "bottom": 265
+                                }
+                              },
+                              {
+                                "className": "android.widget.LinearLayout",
+                                "bounds": {
+                                  "left": 24,
+                                  "top": 301,
+                                  "right": 1896,
+                                  "bottom": 379
+                                },
+                                "children": [
+                                  {
+                                    "className": "androidx.cardview.widget.CardView",
+                                    "resourceId": "com.android.settings:id/search_bar",
+                                    "bounds": {
+                                      "left": 24,
+                                      "top": 301,
+                                      "right": 1896,
+                                      "bottom": 379
+                                    },
+                                    "children": [
+                                      {
+                                        "className": "android.view.ViewGroup",
+                                        "resourceId": "com.android.settings:id/search_action_bar",
+                                        "bounds": {
+                                          "left": 24,
+                                          "top": 301,
+                                          "right": 1896,
+                                          "bottom": 379
+                                        },
+                                        "isClickable": true,
+                                        "children": [
+                                          {
+                                            "className": "android.widget.ImageButton",
+                                            "bounds": {
+                                              "left": 30,
+                                              "top": 301,
+                                              "right": 114,
+                                              "bottom": 379
+                                            }
+                                          },
+                                          {
+                                            "className": "android.widget.TextView",
+                                            "resourceId": "com.android.settings:id/search_action_bar_title",
+                                            "text": "Search settings",
+                                            "bounds": {
+                                              "left": 114,
+                                              "top": 319,
+                                              "right": 315,
+                                              "bottom": 360
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "className": "android.widget.ScrollView",
+                    "resourceId": "com.android.settings:id/main_content_scrollable_container",
+                    "bounds": {
+                      "left": 0,
+                      "top": 403,
+                      "right": 1920,
+                      "bottom": 1032
+                    },
+                    "isScrollable": true,
+                    "children": [
+                      {
+                        "className": "android.widget.LinearLayout",
+                        "resourceId": "com.android.settings:id/homepage_container",
+                        "bounds": {
+                          "left": 0,
+                          "top": 403,
+                          "right": 1920,
+                          "bottom": 1032
+                        },
+                        "children": [
+                          {
+                            "className": "android.widget.FrameLayout",
+                            "resourceId": "com.android.settings:id/main_content",
+                            "bounds": {
+                              "left": 0,
+                              "top": 403,
+                              "right": 1920,
+                              "bottom": 1032
+                            },
+                            "children": [
+                              {
+                                "className": "android.widget.LinearLayout",
+                                "resourceId": "com.android.settings:id/container_material",
+                                "bounds": {
+                                  "left": 0,
+                                  "top": 403,
+                                  "right": 1920,
+                                  "bottom": 1032
+                                },
+                                "children": [
+                                  {
+                                    "className": "android.widget.FrameLayout",
+                                    "resourceId": "android:id/list_container",
+                                    "bounds": {
+                                      "left": 0,
+                                      "top": 403,
+                                      "right": 1920,
+                                      "bottom": 1032
+                                    },
+                                    "children": [
+                                      {
+                                        "className": "androidx.recyclerview.widget.RecyclerView",
+                                        "resourceId": "com.android.settings:id/recycler_view",
+                                        "bounds": {
+                                          "left": 0,
+                                          "top": 403,
+                                          "right": 1920,
+                                          "bottom": 1032
+                                        },
+                                        "children": [
+                                          {
+                                            "className": "android.widget.LinearLayout",
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 403,
+                                              "right": 1920,
+                                              "bottom": 535
+                                            },
+                                            "isClickable": true,
+                                            "children": [
+                                              {
+                                                "className": "android.widget.LinearLayout",
+                                                "resourceId": "com.android.settings:id/icon_frame",
+                                                "bounds": {
+                                                  "left": 0,
+                                                  "top": 445,
+                                                  "right": 84,
+                                                  "bottom": 493
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.ImageView",
+                                                    "resourceId": "android:id/icon",
+                                                    "bounds": {
+                                                      "left": 48,
+                                                      "top": 451,
+                                                      "right": 84,
+                                                      "bottom": 487
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "className": "android.widget.RelativeLayout",
+                                                "resourceId": "com.android.settings:id/text_frame",
+                                                "bounds": {
+                                                  "left": 84,
+                                                  "top": 410,
+                                                  "right": 1920,
+                                                  "bottom": 528
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "resourceId": "android:id/title",
+                                                    "text": "Network & internet",
+                                                    "bounds": {
+                                                      "left": 108,
+                                                      "top": 434,
+                                                      "right": 356,
+                                                      "bottom": 475
+                                                    }
+                                                  },
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "resourceId": "android:id/summary",
+                                                    "text": "Mobile, Wi\u2011Fi, hotspot",
+                                                    "bounds": {
+                                                      "left": 108,
+                                                      "top": 475,
+                                                      "right": 309,
+                                                      "bottom": 504
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "className": "android.widget.LinearLayout",
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 535,
+                                              "right": 1920,
+                                              "bottom": 667
+                                            },
+                                            "isClickable": true,
+                                            "children": [
+                                              {
+                                                "className": "android.widget.LinearLayout",
+                                                "resourceId": "com.android.settings:id/icon_frame",
+                                                "bounds": {
+                                                  "left": 0,
+                                                  "top": 577,
+                                                  "right": 84,
+                                                  "bottom": 625
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.ImageView",
+                                                    "resourceId": "android:id/icon",
+                                                    "bounds": {
+                                                      "left": 48,
+                                                      "top": 583,
+                                                      "right": 84,
+                                                      "bottom": 619
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "className": "android.widget.RelativeLayout",
+                                                "resourceId": "com.android.settings:id/text_frame",
+                                                "bounds": {
+                                                  "left": 84,
+                                                  "top": 542,
+                                                  "right": 1920,
+                                                  "bottom": 660
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "resourceId": "android:id/title",
+                                                    "text": "Connected devices",
+                                                    "bounds": {
+                                                      "left": 108,
+                                                      "top": 566,
+                                                      "right": 363,
+                                                      "bottom": 607
+                                                    }
+                                                  },
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "resourceId": "android:id/summary",
+                                                    "text": "Bluetooth, pairing",
+                                                    "bounds": {
+                                                      "left": 108,
+                                                      "top": 607,
+                                                      "right": 272,
+                                                      "bottom": 636
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "className": "android.widget.LinearLayout",
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 667,
+                                              "right": 1920,
+                                              "bottom": 799
+                                            },
+                                            "isClickable": true,
+                                            "children": [
+                                              {
+                                                "className": "android.widget.LinearLayout",
+                                                "resourceId": "com.android.settings:id/icon_frame",
+                                                "bounds": {
+                                                  "left": 0,
+                                                  "top": 709,
+                                                  "right": 84,
+                                                  "bottom": 757
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.ImageView",
+                                                    "resourceId": "android:id/icon",
+                                                    "bounds": {
+                                                      "left": 48,
+                                                      "top": 715,
+                                                      "right": 84,
+                                                      "bottom": 751
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "className": "android.widget.RelativeLayout",
+                                                "resourceId": "com.android.settings:id/text_frame",
+                                                "bounds": {
+                                                  "left": 84,
+                                                  "top": 674,
+                                                  "right": 1920,
+                                                  "bottom": 792
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "resourceId": "android:id/title",
+                                                    "text": "Apps",
+                                                    "bounds": {
+                                                      "left": 108,
+                                                      "top": 698,
+                                                      "right": 177,
+                                                      "bottom": 739
+                                                    }
+                                                  },
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "resourceId": "android:id/summary",
+                                                    "text": "Assistant, recent apps, default apps",
+                                                    "bounds": {
+                                                      "left": 108,
+                                                      "top": 739,
+                                                      "right": 441,
+                                                      "bottom": 768
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "className": "android.widget.LinearLayout",
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 799,
+                                              "right": 1920,
+                                              "bottom": 931
+                                            },
+                                            "isClickable": true,
+                                            "children": [
+                                              {
+                                                "className": "android.widget.LinearLayout",
+                                                "resourceId": "com.android.settings:id/icon_frame",
+                                                "bounds": {
+                                                  "left": 0,
+                                                  "top": 841,
+                                                  "right": 84,
+                                                  "bottom": 889
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.ImageView",
+                                                    "resourceId": "android:id/icon",
+                                                    "bounds": {
+                                                      "left": 48,
+                                                      "top": 847,
+                                                      "right": 84,
+                                                      "bottom": 883
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "className": "android.widget.RelativeLayout",
+                                                "resourceId": "com.android.settings:id/text_frame",
+                                                "bounds": {
+                                                  "left": 84,
+                                                  "top": 806,
+                                                  "right": 1920,
+                                                  "bottom": 924
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "resourceId": "android:id/title",
+                                                    "text": "Notifications",
+                                                    "bounds": {
+                                                      "left": 108,
+                                                      "top": 830,
+                                                      "right": 278,
+                                                      "bottom": 871
+                                                    }
+                                                  },
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "resourceId": "android:id/summary",
+                                                    "text": "Notification history, conversations",
+                                                    "bounds": {
+                                                      "left": 108,
+                                                      "top": 871,
+                                                      "right": 426,
+                                                      "bottom": 900
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "className": "android.widget.LinearLayout",
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 931,
+                                              "right": 1920,
+                                              "bottom": 1032
+                                            },
+                                            "isClickable": true,
+                                            "children": [
+                                              {
+                                                "className": "android.widget.LinearLayout",
+                                                "resourceId": "com.android.settings:id/icon_frame",
+                                                "bounds": {
+                                                  "left": 0,
+                                                  "top": 973,
+                                                  "right": 84,
+                                                  "bottom": 1021
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.ImageView",
+                                                    "resourceId": "android:id/icon",
+                                                    "bounds": {
+                                                      "left": 48,
+                                                      "top": 979,
+                                                      "right": 84,
+                                                      "bottom": 1015
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "className": "android.widget.RelativeLayout",
+                                                "resourceId": "com.android.settings:id/text_frame",
+                                                "bounds": {
+                                                  "left": 84,
+                                                  "top": 938,
+                                                  "right": 1920,
+                                                  "bottom": 1032
+                                                },
+                                                "children": [
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "resourceId": "android:id/title",
+                                                    "text": "Battery",
+                                                    "bounds": {
+                                                      "left": 108,
+                                                      "top": 962,
+                                                      "right": 204,
+                                                      "bottom": 1003
+                                                    }
+                                                  },
+                                                  {
+                                                    "className": "android.widget.TextView",
+                                                    "resourceId": "android:id/summary",
+                                                    "text": "Charged",
+                                                    "bounds": {
+                                                      "left": 108,
+                                                      "top": 1003,
+                                                      "right": 187,
+                                                      "bottom": 1032
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "className": "android.widget.LinearLayout",
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 1063,
+                                              "right": 1920,
+                                              "bottom": 1032
+                                            },
+                                            "isClickable": true,
+                                            "children": [
+                                              {
+                                                "className": "android.widget.RelativeLayout",
+                                                "resourceId": "com.android.settings:id/text_frame",
+                                                "bounds": {
+                                                  "left": 84,
+                                                  "top": 1070,
+                                                  "right": 1920,
+                                                  "bottom": 1032
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "className": "android.view.View",
+        "resourceId": "android:id/statusBarBackground",
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 1920,
+          "bottom": 36
+        }
+      }
+    ]
+  }
+}
