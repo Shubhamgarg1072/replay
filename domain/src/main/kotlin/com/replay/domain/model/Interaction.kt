@@ -29,6 +29,24 @@ data class ObservedInteraction(
     val scrollDeltaY: Int = 0,
     val screenWidthPx: Int = 0,
     val screenHeightPx: Int = 0,
+    /**
+     * True when this was reconstructed from the touch itself rather than reported by the app.
+     *
+     * The distinction is not cosmetic. A click event is the app telling us it handled a click, so it
+     * only ever arrives for a real click. A touch is just a finger going down, and the same finger
+     * may be starting a scroll — which is not a step at all. Only a touch-derived tap can turn out
+     * to have been something else, and [com.replay.domain.usecase.StepAccumulator] withdraws it when
+     * it does.
+     */
+    val fromTouch: Boolean = false,
+    /**
+     * Where the finger actually landed, when this came from a touch.
+     *
+     * Better than the centre of the element for the coordinate fallback, and sometimes much better:
+     * the element a step is named after is the nearest *labelled* node, which on a screen with no
+     * label near the finger can be some way off. The point the user pressed is never off.
+     */
+    val touchPoint: Point? = null,
 )
 
 enum class InteractionKind {

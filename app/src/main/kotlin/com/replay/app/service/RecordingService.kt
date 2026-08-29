@@ -114,15 +114,23 @@ class RecordingService : Service() {
                 }
                 .collect { session ->
                     val count = session?.stepCount ?: 0
-                    getSystemService(NotificationManager::class.java)
-                        ?.notify(NOTIFICATION_ID, notification(target.label, count))
-                    overlay?.update(
-                        stepCount = count,
-                        elapsed = elapsedLabel(session?.startedAtEpochMs),
-                        lastStep = null,
-                        caseName = caseName,
-                        paused = session?.paused == true,
-                    )
+                    // Guarded for the same reason the recorder's own collector is: an exception
+                    // here — a notification the system rate-limits, an overlay whose window has
+                    // gone — would cancel this collector, and the step count would then sit frozen
+                    // on a recording that is in fact still running. The count is the only evidence
+                    // the user has that their taps are landing, so a stuck one reads as a dead
+                    // recorder and costs them the session.
+                    runCatching {
+                        getSystemService(NotificationManager::class.java)
+                            ?.notify(NOTIFICATION_ID, notification(target.label, count))
+                        overlay?.update(
+                            stepCount = count,
+                            elapsed = elapsedLabel(session?.startedAtEpochMs),
+                            lastStep = null,
+                            caseName = caseName,
+                            paused = session?.paused == true,
+                        )
+                    }
                 }
         }
     }

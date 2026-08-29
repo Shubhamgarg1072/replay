@@ -77,6 +77,8 @@ class AccessibilityTreeSource @Inject constructor(
         bridge.service.value?.foregroundPackage()
     }
 
+    override fun setTouchCaptureEnabled(enabled: Boolean) = bridge.setTouchCaptureWanted(enabled)
+
     private companion object {
         const val POLL_INTERVAL_MS = 50L
     }

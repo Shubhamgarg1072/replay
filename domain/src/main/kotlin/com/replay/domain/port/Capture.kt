@@ -40,4 +40,17 @@ interface UiTreeSource {
 
     /** Package name of the foreground app, or null when unknown. */
     suspend fun currentPackage(): String?
+
+    /**
+     * Turns on reconstruction of taps from the touches themselves, for the duration of a recording.
+     *
+     * Needed because a Compose app reports no clicks to accessibility at all — see
+     * [com.replay.domain.usecase.hitTest] — so without this a recording against one comes back
+     * empty. It costs the app under test a little touch latency and is therefore scoped to a
+     * session rather than left on: nothing outside recording benefits from it, and a replay run in
+     * particular must see the app behaving exactly as a user would.
+     *
+     * A no-op on sources that cannot observe touches, including every source in a test.
+     */
+    fun setTouchCaptureEnabled(enabled: Boolean) = Unit
 }

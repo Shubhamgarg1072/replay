@@ -1,14 +1,23 @@
 package com.replay.engine
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.accessibilityservice.TouchInteractionController
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Build
+import android.view.Display
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.replay.domain.model.InteractionKind
 import com.replay.domain.model.ObservedInteraction
+import com.replay.domain.model.Point
 import com.replay.domain.model.UiTree
+import com.replay.domain.usecase.TouchTarget
+import com.replay.domain.usecase.hitTest
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -26,6 +35,9 @@ import javax.inject.Inject
  *     here delays the app being recorded, which changes the behaviour under test.
  *  2. **No native node escapes.** Events are mapped to [ObservedInteraction] and their sources
  *     recycled before the method returns. See [NodeMapper].
+ *
+ * The service also reconstructs taps from raw touches while a recording is running; see
+ * [setTouchCaptureEnabled], which exists because a Compose app reports no clicks at all.
  */
 @AndroidEntryPoint
 class ReplayAccessibilityService : AccessibilityService() {
@@ -35,6 +47,10 @@ class ReplayAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         bridge.attach(this)
+        // The system can rebuild this service at any time — a settings toggle, a crash, an app
+        // update — including in the middle of a recording. The session outlives the service, so the
+        // service asks the session what it should be doing rather than the other way round.
+        setTouchCaptureEnabled(bridge.touchCaptureWanted)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -45,12 +61,34 @@ class ReplayAccessibilityService : AccessibilityService() {
         // recorded for all event types before any of the expensive mapping below.
         bridge.noteTreeChanged(now)
 
+        // A finger has left the screen, which is the only report the platform makes of how long it
+        // was down — and therefore the only thing that separates a tap from a long press once the
+        // gesture itself has been handed back to the app. See [onTouchDown].
+        if (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_END) {
+            releasePendingTouch(now, ended = true)
+            return
+        }
+
         val kind = event.eventType.toInteractionKind() ?: return
         val packageName = event.packageName?.toString().orEmpty()
 
         // Replay's own UI is not the app under test. Recording it would fill a case with the taps
         // used to start and stop the recording itself.
         if (packageName == this.packageName) return
+
+        // The app has reported a click of its own, so the finger that is still pending was this
+        // click and does not need reconstructing. The app's own event is the better of the two —
+        // it names the node that actually handled the tap instead of inferring it from geometry.
+        if (kind == InteractionKind.Click || kind == InteractionKind.LongClick) {
+            pendingTouch = null
+            // Unless the reconstruction already went out — the two events race, and which arrives
+            // first is not ours to decide. One tap, one step, whichever won.
+            if (now - lastTouchPublishAt < TOUCH_CLICK_DEDUP_MS) return
+        }
+
+        // The finger was starting a scroll, not resting on a target. Publishing the tap it looked
+        // like would replay a tap on whichever row the swipe began over.
+        if (kind == InteractionKind.Scroll) pendingTouch = null
 
         val (width, height) = screenSize()
         val source: AccessibilityNodeInfo? = runCatching { event.source }.getOrNull()
@@ -118,13 +156,199 @@ class ReplayAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
+        stopTouchCapture()
         bridge.detach()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
+        stopTouchCapture()
         bridge.detach()
         super.onDestroy()
+    }
+
+    // ─────────────────────────── touch capture ───────────────────────────
+
+    /**
+     * A finger that has gone down and not yet been accounted for.
+     *
+     * The element is resolved at the moment of contact, because by the time the finger lifts the app
+     * has already reacted and the tree under it is the *next* screen.
+     */
+    private class PendingTouch(
+        val target: TouchTarget,
+        val packageName: String,
+        val point: Point,
+        val downAtEpochMs: Long,
+        val screenWidthPx: Int,
+        val screenHeightPx: Int,
+    )
+
+    private var touchCallback: TouchInteractionController.Callback? = null
+    private var pendingTouch: PendingTouch? = null
+    private var lastTouchPublishAt = 0L
+
+    /**
+     * Reconstructs taps from the touches themselves, for the duration of a recording.
+     *
+     * **Why this has to exist.** Jetpack Compose does not emit `TYPE_VIEW_CLICKED` when a human
+     * taps. Measured, not assumed: every tap on a real Compose app under test arrived as a burst of
+     * `TYPE_WINDOW_CONTENT_CHANGED` and nothing else, so a recorder listening for clicks recorded a
+     * session of ten taps as zero steps. Instrumenting the app to announce its own taps fixes it for
+     * an app we own and does nothing for the third-party build a QA engineer is actually handed.
+     *
+     * **Why it does not break the app under test.** [TouchInteractionController] hands the service
+     * the motion events before the rest of the input pipeline sees them, which on its own would
+     * swallow every touch. So the very first thing done with the down event is
+     * `requestDelegating()`, which returns the whole interaction to the pipeline untouched. The app
+     * receives the gesture as a finger, at the finger's own timing. Delegating any later than the
+     * down event does not work — waiting for the up event to classify the gesture first leaves the
+     * app holding a press that never releases.
+     *
+     * **Why it is not simply left on.** The flag enables touch exploration system-wide, and every
+     * touch then makes a round trip through this service before reaching the app. That is a fair
+     * price while recording and the wrong one during a replay run, where the app has to behave
+     * exactly as it would for a user.
+     *
+     * A no-op below API 33, where the controller does not exist. Recording there still works for
+     * apps that report their own clicks, which in practice means View-based ones.
+     */
+    fun setTouchCaptureEnabled(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (enabled) startTouchCapture() else stopTouchCapture()
+    }
+
+    private fun startTouchCapture() {
+        if (touchCallback != null) return
+        val controller = runCatching {
+            getTouchInteractionController(Display.DEFAULT_DISPLAY)
+        }.getOrNull() ?: return
+
+        if (!updateFlags(add = true)) return
+
+        val callback = object : TouchInteractionController.Callback {
+            override fun onMotionEvent(event: MotionEvent) {
+                if (event.actionMasked != MotionEvent.ACTION_DOWN) return
+                // Before anything else, and before anything that can throw: every microsecond spent
+                // here is a microsecond the app under test has not been told a finger touched it.
+                runCatching { controller.requestDelegating() }
+                onTouchDown(event.rawX.toInt(), event.rawY.toInt())
+            }
+
+            override fun onStateChanged(state: Int) = Unit
+        }
+
+        touchCallback = callback
+        // Null executor: the callbacks run on the service's own thread, which is where the
+        // accessibility events they are correlated with already arrive. One thread, no locking.
+        runCatching { controller.registerCallback(null, callback) }
+            .onFailure {
+                touchCallback = null
+                updateFlags(add = false)
+            }
+    }
+
+    private fun stopTouchCapture() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val callback = touchCallback ?: return
+        touchCallback = null
+        pendingTouch = null
+        runCatching {
+            getTouchInteractionController(Display.DEFAULT_DISPLAY).unregisterCallback(callback)
+        }
+        updateFlags(add = false)
+    }
+
+    /** @return false when the service info is unavailable, which means the service is going away. */
+    private fun updateFlags(add: Boolean): Boolean {
+        val info = runCatching { serviceInfo }.getOrNull() ?: return false
+        val flag = AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE
+        info.flags = if (add) info.flags or flag else info.flags and flag.inv()
+        return runCatching { serviceInfo = info }.isSuccess
+    }
+
+    /**
+     * Resolves the element under a finger and holds it until the finger lifts.
+     *
+     * Held rather than published because the duration of the touch is what separates a tap from a
+     * long press, and that is only known at [TYPE_TOUCH_INTERACTION_END]
+     * ([AccessibilityEvent.TYPE_TOUCH_INTERACTION_END]).
+     */
+    private fun onTouchDown(x: Int, y: Int) {
+        val now = System.currentTimeMillis()
+
+        // A finger still pending when the next one lands means its end event never arrived. Better a
+        // tap of unknown duration than a step silently dropped.
+        releasePendingTouch(now, ended = false)
+
+        // Replay's own floating controls sit on top of the app under test, so a tap on them would
+        // otherwise hit-test against whatever the app is showing underneath and record a step the
+        // user never took.
+        if (isOwnWindowAt(x, y)) return
+
+        val tree = captureTree() ?: return
+        if (tree.packageName.isBlank() || tree.packageName == packageName) return
+        val target = tree.root.hitTest(x, y) ?: return
+
+        pendingTouch = PendingTouch(
+            target = target,
+            packageName = tree.packageName,
+            point = Point(x, y),
+            downAtEpochMs = now,
+            screenWidthPx = tree.screenWidthPx,
+            screenHeightPx = tree.screenHeightPx,
+        )
+    }
+
+    /**
+     * Publishes the pending touch as the gesture its duration says it was.
+     *
+     * @param ended true when the platform reported the finger lifting, which is the only case where
+     * [atEpochMs] measures how long it was held. A touch released for any other reason — its end
+     * event never arrived and the next finger is already down — is timed across the gap between two
+     * separate gestures, which is seconds, and would record every such tap as a long press. It is a
+     * tap: that is what it looked like, and the duration is simply not known.
+     */
+    private fun releasePendingTouch(atEpochMs: Long, ended: Boolean) {
+        val pending = pendingTouch ?: return
+        pendingTouch = null
+
+        val heldFor = atEpochMs - pending.downAtEpochMs
+        val kind = if (ended && heldFor >= ViewConfiguration.getLongPressTimeout()) {
+            InteractionKind.LongClick
+        } else {
+            InteractionKind.Click
+        }
+
+        lastTouchPublishAt = atEpochMs
+        bridge.publish(
+            ObservedInteraction(
+                kind = kind,
+                packageName = pending.packageName,
+                // The moment of contact, not of release: the step belongs where the user put it,
+                // and the accumulator measures a following scroll against this.
+                atEpochMs = pending.downAtEpochMs,
+                node = pending.target.node,
+                ancestorPath = pending.target.ancestorPath,
+                siblingIndex = pending.target.siblingIndex,
+                screenWidthPx = pending.screenWidthPx,
+                screenHeightPx = pending.screenHeightPx,
+                fromTouch = true,
+                touchPoint = pending.point,
+            ),
+        )
+    }
+
+    /** True when one of Replay's own windows — the recording bubble — covers this point. */
+    private fun isOwnWindowAt(x: Int, y: Int): Boolean {
+        val onScreen = runCatching { windows }.getOrNull().orEmpty()
+        val rect = Rect()
+        return onScreen.any { window ->
+            window.getBoundsInScreen(rect)
+            rect.contains(x, y) &&
+                runCatching { window.root }.getOrNull()
+                    ?.useNode { it.packageName?.toString() } == packageName
+        }
     }
 
     // ─────────────────────────── capture ───────────────────────────
@@ -249,6 +473,15 @@ internal class TaggedNode(
 
 /** Deep enough for any real hierarchy, bounded so a cyclic tree cannot take the service down. */
 private const val MAX_TAG_DEPTH = 60
+
+/**
+ * How long a reconstructed tap suppresses the app's own click event for.
+ *
+ * Only a backstop: the two normally resolve by whichever arrives first cancelling the other. This
+ * covers the ordering where the reconstruction was already published when the app's event lands,
+ * and is well under the interval between two deliberate taps by a human.
+ */
+private const val TOUCH_CLICK_DEDUP_MS = 400L
 
 // ─────────────────────────── event mapping ───────────────────────────
 

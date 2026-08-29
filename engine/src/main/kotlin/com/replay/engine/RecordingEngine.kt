@@ -9,6 +9,7 @@ import com.replay.domain.port.RecordingSession
 import com.replay.domain.port.TestCaseRepository
 import com.replay.domain.port.UiTreeSource
 import com.replay.domain.usecase.StepAccumulator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +53,11 @@ class RecordingEngine @Inject constructor(
     override suspend fun start(caseId: CaseId, target: AppRef) {
         stopCollecting()
 
+        // Without this a recording against a Compose app comes back empty: Compose reports no clicks
+        // to accessibility, so the taps have to be reconstructed from the touches. Scoped to the
+        // session because it costs the app under test a little touch latency.
+        trees.setTouchCaptureEnabled(true)
+
         accumulator = StepAccumulator(caseId)
         _session.value = RecordingSession(
             caseId = caseId,
@@ -61,7 +67,20 @@ class RecordingEngine @Inject constructor(
 
         collection = scope.launch {
             trees.observeInteractions().collect { interaction ->
-                if (accept(interaction)) persist()
+                // One bad interaction must not end the session.
+                //
+                // An exception escaping this lambda cancels the collector, and because the scope
+                // holds a SupervisorJob nothing else notices: the session stays open, the bubble
+                // keeps counting the seconds, and not one further tap is ever recorded. That is the
+                // worst failure this class can have — the user finds out when they stop, by which
+                // point the whole session has to be re-recorded. A failed write is worth losing one
+                // step over, never the rest of the recording.
+                runCatching {
+                    if (accept(interaction)) persist()
+                }.onFailure { failure ->
+                    // A cancellation is the session ending normally and must be allowed through.
+                    if (failure is CancellationException) throw failure
+                }
             }
         }
     }
@@ -130,5 +149,6 @@ class RecordingEngine @Inject constructor(
     private fun stopCollecting() {
         collection?.cancel()
         collection = null
+        trees.setTouchCaptureEnabled(false)
     }
 }

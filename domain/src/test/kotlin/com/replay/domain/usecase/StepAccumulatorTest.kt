@@ -190,6 +190,52 @@ class StepAccumulatorTest {
     }
 
     @Test
+    fun `a touch that turns out to be the start of a scroll does not leave a tap behind`() {
+        val row = node(id = "com.shop:id/row_3")
+        val list = node(id = "com.shop:id/list")
+
+        val steps = accumulate(
+            // A Compose app reports no click, so the finger going down is recorded as a tap; the
+            // app only says it was a scroll once the finger has travelled.
+            interaction(InteractionKind.Click, row, at = 0).copy(fromTouch = true),
+            scrolled(list, dy = 900, at = 120),
+        )
+
+        assertEquals(1, steps.size)
+        assertTrue(steps.single().action is Action.Swipe)
+        assertEquals(1, steps.single().index)
+    }
+
+    @Test
+    fun `a tap the app itself reported is never withdrawn by the scroll it caused`() {
+        val tab = node(id = "com.shop:id/tab_timer")
+        val pager = node(id = "com.shop:id/pager")
+
+        val steps = accumulate(
+            interaction(InteractionKind.Click, tab, at = 0),
+            scrolled(pager, dy = 0, at = 120).copy(scrollDeltaX = 960),
+        )
+
+        assertEquals(1, steps.size)
+        assertEquals(Action.Tap, steps.single().action)
+    }
+
+    @Test
+    fun `a scroll long after a touch-derived tap leaves the tap alone`() {
+        val card = node(id = "com.shop:id/card")
+        val list = node(id = "com.shop:id/list")
+
+        val steps = accumulate(
+            interaction(InteractionKind.Click, card, at = 0).copy(fromTouch = true),
+            scrolled(list, dy = 900, at = 4_000),
+        )
+
+        assertEquals(2, steps.size)
+        assertEquals(Action.Tap, steps[0].action)
+        assertTrue(steps[1].action is Action.Swipe)
+    }
+
+    @Test
     fun `steps are numbered by position, starting at one`() {
         val steps = accumulate(
             click(node(id = "a")),

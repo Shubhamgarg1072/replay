@@ -41,11 +41,22 @@ class StepAccumulator(
      * re-record, whereas the phantom swipe would break every tab tap ever recorded.
      */
     private val appScrollWindowMs: Long = 800,
+    /**
+     * How long a touch-derived tap stays provisional while it waits to be contradicted by a scroll.
+     *
+     * A finger that scrolls goes down before it moves, and the recorder cannot tell the two apart at
+     * the moment of contact — see [com.replay.domain.model.ObservedInteraction.fromTouch]. This is
+     * the window in which the app's own scroll report gets to withdraw the tap. Deliberately much
+     * shorter than [appScrollWindowMs], which exists for the opposite case: there the tap is real
+     * and the scroll is the app's reaction to it.
+     */
+    private val touchTapWithdrawMs: Long = 300,
 ) {
 
     private val steps = mutableListOf<Step>()
     private var lastInteractionAt = 0L
     private var lastPointerStepAt: Long? = null
+    private var lastPointerStepFromTouch = false
     private var lastTypedSelectorKey: String? = null
     private var currentScreen: String? = null
 
@@ -71,11 +82,12 @@ class StepAccumulator(
         val node = interaction.node ?: return
         lastTypedSelectorKey = null
         lastPointerStepAt = interaction.atEpochMs
+        lastPointerStepFromTouch = interaction.fromTouch
         steps += Step(
             index = steps.size + 1,
             action = action,
             selector = interaction.selector(),
-            fallbackCoords = node.bounds.centre,
+            fallbackCoords = interaction.touchPoint ?: node.bounds.centre,
             waitStrategy = WaitStrategy.Settle(),
             screenGroup = currentScreen,
         )
@@ -134,10 +146,28 @@ class StepAccumulator(
     private fun acceptScroll(interaction: ObservedInteraction) {
         lastTypedSelectorKey = null
 
-        // A scroll on the heels of a tap is the app reacting, not the user acting; see
-        // [appScrollWindowMs].
         val sinceTap = lastPointerStepAt?.let { interaction.atEpochMs - it }
-        if (sinceTap != null && sinceTap <= appScrollWindowMs) return
+
+        // The finger that produced the last "tap" was in fact starting this scroll. The tap was
+        // provisional precisely so it could be withdrawn here: replaying it would tap whichever row
+        // the user happened to start their swipe on, which on a menu opens an item the case never
+        // meant to order.
+        val provisionalTap = lastPointerStepFromTouch &&
+            sinceTap != null &&
+            sinceTap <= touchTapWithdrawMs &&
+            // Anything appended since is a step the user did mean; the tap is no longer the one on
+            // the end of the list and withdrawing blindly would take the wrong step with it.
+            steps.lastOrNull()?.action.isPointer()
+
+        if (provisionalTap) {
+            steps.removeAt(steps.lastIndex)
+            lastPointerStepAt = null
+            lastPointerStepFromTouch = false
+        } else if (sinceTap != null && sinceTap <= appScrollWindowMs) {
+            // A scroll on the heels of a real tap is the app reacting, not the user acting; see
+            // [appScrollWindowMs].
+            return
+        }
 
         val node = interaction.node ?: return
         val centre = node.bounds.centre
@@ -180,6 +210,8 @@ class StepAccumulator(
     // ─────────────────────────── helpers ───────────────────────────
 
     private fun Action?.isTyping(): Boolean = this is Action.TypeText || this is Action.SensitiveInput
+
+    private fun Action?.isPointer(): Boolean = this is Action.Tap || this is Action.LongPress
 
     /**
      * Names the vault entry after the *app and field*, never the case.

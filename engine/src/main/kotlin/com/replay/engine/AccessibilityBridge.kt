@@ -60,6 +60,23 @@ class AccessibilityBridge @Inject constructor() {
     var lastTreeChangeAt: Long = 0L
         private set
 
+    /**
+     * Whether a recording wants taps reconstructed from raw touches; see
+     * [ReplayAccessibilityService.setTouchCaptureEnabled].
+     *
+     * Kept here rather than in the service because the service is the one thing in this app that can
+     * be destroyed and rebuilt by the system mid-session. The session is the durable side of the
+     * relationship, so it states what it needs and a reconnecting service reads it back.
+     */
+    @Volatile
+    var touchCaptureWanted: Boolean = false
+        private set
+
+    fun setTouchCaptureWanted(wanted: Boolean) {
+        touchCaptureWanted = wanted
+        _service.value?.setTouchCaptureEnabled(wanted)
+    }
+
     internal fun attach(service: ReplayAccessibilityService) {
         _service.value = service
     }
