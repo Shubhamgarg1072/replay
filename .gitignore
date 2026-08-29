@@ -20,3 +20,6 @@ local.properties
 
 # Claude Code's local permission allowlist: machine-specific, not project configuration.
 .claude/settings.local.json
+
+# The internal design record: kept alongside the code, not published with it.
+REPLAY.md
