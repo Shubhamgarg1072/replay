@@ -121,10 +121,19 @@ class CaseDetailViewModel @Inject constructor(
                 )
             }
 
-            is CaseDetailEvent.ReRecordFromRequested -> ephemeral.update {
+            is CaseDetailEvent.ReRecordStepRequested -> ephemeral.update {
                 it.copy(
                     menuFor = null,
-                    confirm = CaseDetailConfirm.ReRecordFrom(event.index, state.value.stepCount),
+                    confirm = CaseDetailConfirm.ReRecordStep(
+                        stepIndex = event.index,
+                        // Names the screen the step was recorded on, because "get back to step 12"
+                        // is not something a person can act on and "get the Checkout screen up" is.
+                        describedAs = state.value.groups
+                            .firstOrNull { group -> group.steps.any { it.index == event.index } }
+                            ?.title
+                            ?.lowercase()
+                            ?: "the right screen",
+                    ),
                 )
             }
 
@@ -137,7 +146,7 @@ class CaseDetailViewModel @Inject constructor(
                     // screen that is already leaving is why this does not also clear the case id.
                     is CaseDetailConfirm.DeleteCase -> viewModelScope.launch { cases.delete(setOf(caseId)) }
                     // Re-record hands off to :feature:recording via the route.
-                    is CaseDetailConfirm.ReRecordFrom, null -> Unit
+                    is CaseDetailConfirm.ReRecordStep, null -> Unit
                 }
                 ephemeral.update { it.copy(confirm = null, revealed = null) }
             }
@@ -260,7 +269,7 @@ class CaseDetailViewModel @Inject constructor(
 fun CaseDetailRoute(
     onBack: () -> Unit,
     onRunCase: (CaseId, String) -> Unit,
-    onReRecordFrom: (CaseId, Int) -> Unit,
+    onReRecordStep: (CaseId, Int, com.replay.domain.model.AppRef, String) -> Unit,
     viewModel: CaseDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -269,9 +278,12 @@ fun CaseDetailRoute(
             event is CaseDetailEvent.BackClicked -> onBack()
             event is CaseDetailEvent.RunCaseClicked -> state.caseId?.let { onRunCase(it, state.name) }
             event is CaseDetailEvent.ConfirmAccepted &&
-                state.confirm is CaseDetailConfirm.ReRecordFrom -> {
-                val from = (state.confirm as CaseDetailConfirm.ReRecordFrom).stepIndex
-                state.caseId?.let { onReRecordFrom(it, from) }
+                state.confirm is CaseDetailConfirm.ReRecordStep -> {
+                val index = (state.confirm as CaseDetailConfirm.ReRecordStep).stepIndex
+                val target = state.target
+                if (state.caseId != null && target != null) {
+                    onReRecordStep(state.caseId!!, index, target, state.name)
+                }
                 viewModel.onEvent(event)
             }
 
@@ -332,6 +344,7 @@ internal fun TestCase.toUiState(
     return CaseDetailUiState(
         caseId = id,
         name = name,
+        target = target,
         appLabel = target.label,
         appVersion = target.versionName.orEmpty(),
         appInitial = target.initial,

@@ -112,7 +112,19 @@ fun ReplayNavHost(
             CaseDetailRoute(
                 onBack = navController::popBackStack,
                 onRunCase = { caseId, caseName -> startRun(caseId, caseName) },
-                onReRecordFrom = { _, _ -> navController.navigate(Destinations.START_RECORDING) },
+                // Straight into a recording against the case's own app, from wherever the user
+                // currently is — not a fresh launch, because a re-record happens on a screen they
+                // have already navigated to.
+                onReRecordStep = { caseId, stepIndex, target, caseName ->
+                    RecordingService.start(
+                        context = context,
+                        caseId = caseId,
+                        caseName = caseName,
+                        target = target,
+                        freshLaunch = false,
+                        replacing = stepIndex,
+                    )
+                },
             )
         }
 

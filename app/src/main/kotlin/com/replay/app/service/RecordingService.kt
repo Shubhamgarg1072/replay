@@ -80,6 +80,7 @@ class RecordingService : Service() {
             label = intent.getStringExtra(EXTRA_LABEL).orEmpty(),
         )
         val freshLaunch = intent.getBooleanExtra(EXTRA_FRESH_LAUNCH, true)
+        val replacing = intent.getIntExtra(EXTRA_REPLACING, NOT_REPLACING).takeIf { it != NOT_REPLACING }
         // An unnamed case is legal, and "saved as ''" would be worse than naming the app.
         val caseName = intent.getStringExtra(EXTRA_CASE_NAME)?.takeIf { it.isNotBlank() } ?: target.label
 
@@ -87,7 +88,7 @@ class RecordingService : Service() {
 
         scope.launch {
             // Collection starts before the launch, or the first screen's interactions are missed.
-            recording.start(CaseId(caseId), target)
+            recording.start(CaseId(caseId), target, replacing)
             if (freshLaunch) gestures.launchApp(target.packageName)
         }
 
@@ -242,10 +243,19 @@ class RecordingService : Service() {
         private const val EXTRA_PACKAGE = "packageName"
         private const val EXTRA_LABEL = "label"
         private const val EXTRA_FRESH_LAUNCH = "freshLaunch"
+        private const val EXTRA_REPLACING = "replacing"
+        private const val NOT_REPLACING = -1
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 1001
 
-        fun start(context: Context, caseId: CaseId, caseName: String, target: AppRef, freshLaunch: Boolean) {
+        fun start(
+            context: Context,
+            caseId: CaseId,
+            caseName: String,
+            target: AppRef,
+            freshLaunch: Boolean,
+            replacing: Int? = null,
+        ) {
             context.startForegroundService(
                 Intent(context, RecordingService::class.java)
                     .setAction(ACTION_START)
@@ -253,7 +263,8 @@ class RecordingService : Service() {
                     .putExtra(EXTRA_CASE_NAME, caseName)
                     .putExtra(EXTRA_PACKAGE, target.packageName)
                     .putExtra(EXTRA_LABEL, target.label)
-                    .putExtra(EXTRA_FRESH_LAUNCH, freshLaunch),
+                    .putExtra(EXTRA_FRESH_LAUNCH, freshLaunch)
+                    .putExtra(EXTRA_REPLACING, replacing ?: NOT_REPLACING),
             )
         }
 

@@ -648,7 +648,7 @@ private fun StepOverflowMenu(
             MenuItem("Insert assertion above", onClick = { onEvent(CaseDetailEvent.InsertAssertionAbove(stepIndex)) }) {
                 com.replay.core.designsystem.component.AssertMark(colors.textSecondary)
             }
-            MenuItem("Re-record from here", onClick = { onEvent(CaseDetailEvent.ReRecordFromRequested(stepIndex)) }) {
+            MenuItem("Re-record this step", onClick = { onEvent(CaseDetailEvent.ReRecordStepRequested(stepIndex)) }) {
                 Glyph.Record(colors.textSecondary, size = 10.dp)
             }
             Box(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) { HorizontalRule(color = colors.borderStrong) }
@@ -694,11 +694,16 @@ private fun ConfirmCard(
 ) {
     val colors = ReplayTheme.colors
     val (title, body, accept) = when (confirm) {
-        is CaseDetailConfirm.ReRecordFrom -> Triple(
-            "Re-record from step ${confirm.stepIndex}?",
-            "Steps ${confirm.stepIndex}–${confirm.lastStepIndex} are replaced by whatever you record next. " +
-                "Steps 1–${confirm.stepIndex - 1} replay first to get you back to this screen.",
-            "Replay & record",
+        is CaseDetailConfirm.ReRecordStep -> Triple(
+            "Re-record step ${confirm.stepIndex}?",
+            // Says what happens, including the part the user has to do. The previous copy promised
+            // that steps 1 to N-1 would replay first to get them back to the right screen; nothing
+            // did that, and a confirmation that describes a feature which does not exist is worse
+            // than no confirmation at all.
+            "Get ${confirm.describedAs} on screen, then record the action again. Whatever you record " +
+                "replaces this step — one action or several — and the rest of the case is untouched. " +
+                "Recording nothing deletes the step.",
+            "Record",
         )
 
         is CaseDetailConfirm.DeleteStep -> Triple(
@@ -818,7 +823,7 @@ private fun CaseDetailMenuPreview() = ReplayTheme(darkTheme = true) {
         previewState.copy(
             menuStepIndex = 6,
             menuWaitLabel = "0.2s",
-            confirm = CaseDetailConfirm.ReRecordFrom(stepIndex = 6, lastStepIndex = 28),
+            confirm = CaseDetailConfirm.ReRecordStep(stepIndex = 6, describedAs = "the checkout screen"),
         ),
         {},
     )

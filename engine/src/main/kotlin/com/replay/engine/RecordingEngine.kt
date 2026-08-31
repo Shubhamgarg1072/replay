@@ -5,6 +5,7 @@ import com.replay.domain.model.Action
 import com.replay.domain.model.AppRef
 import com.replay.domain.model.CaseId
 import com.replay.domain.model.ObservedInteraction
+import com.replay.domain.model.Step
 import com.replay.domain.port.RecordingController
 import com.replay.domain.port.ScreenCapture
 import com.replay.domain.port.ScreenshotStore
@@ -12,6 +13,7 @@ import com.replay.domain.port.RecordingSession
 import com.replay.domain.port.TestCaseRepository
 import com.replay.domain.port.UiTreeSource
 import com.replay.domain.usecase.StepAccumulator
+import com.replay.domain.usecase.replacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -19,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -67,8 +70,21 @@ class RecordingEngine @Inject constructor(
      */
     private val edits = Mutex()
 
-    override suspend fun start(caseId: CaseId, target: AppRef) {
+    /**
+     * The case as it stood when a re-record began.
+     *
+     * Held for the whole session so the splice can be recomputed on every interaction, which is what
+     * keeps the live step count honest: the user re-recording step 12 of 28 should see the case stay
+     * 28 steps long, not watch it collapse to one.
+     */
+    private var baseline: List<Step> = emptyList()
+
+    override suspend fun start(caseId: CaseId, target: AppRef, replacing: Int?) {
         stopCollecting()
+
+        // Read once, at the start. Re-reading per interaction would fold each write back in and the
+        // case would grow by one step every tap.
+        baseline = if (replacing == null) emptyList() else cases.observeCase(caseId).first()?.steps.orEmpty()
 
         // Without this a recording against a Compose app comes back empty: Compose reports no clicks
         // to accessibility, so the taps have to be reconstructed from the touches. Scoped to the
@@ -80,6 +96,7 @@ class RecordingEngine @Inject constructor(
             caseId = caseId,
             target = target,
             startedAtEpochMs = System.currentTimeMillis(),
+            replacing = replacing,
         )
 
         collection = scope.launch {
@@ -199,15 +216,29 @@ class RecordingEngine @Inject constructor(
                 if (session.caseId != caseId) return@withLock
 
                 val steps = accumulator?.attachScreenshot(index, ref) ?: return@withLock
-                _session.value = session.copy(steps = steps)
-                cases.replaceSteps(caseId, steps)
+                val updated = session.copy(steps = steps)
+                _session.value = updated
+                cases.replaceSteps(caseId, updated.stepsForCase())
             }
         }
     }
 
     private suspend fun persist() {
         val current = _session.value ?: return
-        cases.replaceSteps(current.caseId, current.steps)
+        cases.replaceSteps(current.caseId, current.stepsForCase())
+    }
+
+    /**
+     * What the case should contain right now.
+     *
+     * For a new recording that is simply what has been recorded. For a re-record it is the original
+     * case with the target step swapped out — including when nothing has been recorded yet, which is
+     * why the case briefly loses that one step and is exactly right: recording nothing and stopping
+     * *means* delete it.
+     */
+    private fun RecordingSession.stepsForCase(): List<Step> {
+        val index = replacing ?: return steps
+        return baseline.replacing(index, steps)
     }
 
     private fun stopCollecting() {

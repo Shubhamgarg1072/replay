@@ -40,7 +40,7 @@ data class StepGroup(val title: String, val steps: ImmutableList<StepRowUi>) {
 
 /** A destructive or irreversible action waiting on confirmation. */
 sealed interface CaseDetailConfirm {
-    data class ReRecordFrom(val stepIndex: Int, val lastStepIndex: Int) : CaseDetailConfirm
+    data class ReRecordStep(val stepIndex: Int, val describedAs: String) : CaseDetailConfirm
     data class DeleteStep(val stepIndex: Int) : CaseDetailConfirm
 
     /**
@@ -64,6 +64,8 @@ data class CaseDetailUiState(
     val appInitial: Char = '?',
     val deviceBadge: String = "",
     val deviceMismatch: Boolean = false,
+    /** The app this case targets, needed to start a re-record against it. */
+    val target: com.replay.domain.model.AppRef? = null,
     val lastRunStatus: Status? = null,
     val lastRunSummary: String? = null,
     val stepCount: Int = 0,
@@ -141,7 +143,7 @@ sealed interface CaseDetailEvent {
     data object SecretDismissed : CaseDetailEvent
     data object ExportClicked : CaseDetailEvent
     data class InsertAssertionAbove(val index: Int) : CaseDetailEvent
-    data class ReRecordFromRequested(val index: Int) : CaseDetailEvent
+    data class ReRecordStepRequested(val index: Int) : CaseDetailEvent
     data object ConfirmDismissed : CaseDetailEvent
     data object ConfirmAccepted : CaseDetailEvent
     data class GroupJumpRequested(val groupIndex: Int) : CaseDetailEvent

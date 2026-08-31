@@ -20,8 +20,12 @@ interface RecordingController {
     /**
      * Begins recording into [caseId]. Interactions with packages other than [target] are ignored,
      * so the launcher and the notification shade do not end up in the case.
+     *
+     * @param replacing the index of a step this session is re-recording. Null records a new case,
+     * replacing everything in it; a value splices whatever is recorded in place of that one step and
+     * leaves the rest of the case alone. See [com.replay.domain.usecase.replacing].
      */
-    suspend fun start(caseId: CaseId, target: AppRef)
+    suspend fun start(caseId: CaseId, target: AppRef, replacing: Int? = null)
 
     fun pause()
 
@@ -40,6 +44,8 @@ data class RecordingSession(
     val startedAtEpochMs: Long,
     val paused: Boolean = false,
     val steps: List<Step> = emptyList(),
+    /** Set when this session is re-recording one step of an existing case rather than filling one. */
+    val replacing: Int? = null,
 ) {
     val stepCount: Int get() = steps.size
 }
