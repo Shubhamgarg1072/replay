@@ -19,6 +19,7 @@ import com.replay.domain.model.Point
 import com.replay.domain.model.UiTree
 import com.replay.domain.usecase.TouchTarget
 import com.replay.domain.usecase.hitTest
+import com.replay.domain.usecase.ownContext
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -114,6 +115,8 @@ class ReplayAccessibilityService : AccessibilityService() {
                     node = tagged.node,
                     ancestorPath = tagged.ancestorPath,
                     siblingIndex = tagged.siblingIndex,
+                    contextText = tagged.node.ownContext().texts,
+                    contextFromInside = tagged.node.ownContext().fromInside,
                     windowClassName = event.className?.toString(),
                     screenWidthPx = width,
                     screenHeightPx = height,
@@ -140,6 +143,10 @@ class ReplayAccessibilityService : AccessibilityService() {
                     node = NodeMapper.toUiNode(node),
                     ancestorPath = NodeMapper.ancestorPath(node),
                     siblingIndex = NodeMapper.siblingIndex(node),
+                    // Only the inside kind here: this path maps a node without its ancestor chain.
+                    // It is also the only kind allowed to identify, so nothing load-bearing is lost.
+                    contextText = NodeMapper.toUiNode(node).ownContext().texts,
+                    contextFromInside = NodeMapper.toUiNode(node).ownContext().fromInside,
                     text = event.textOrNull(),
                     windowClassName = event.className?.toString(),
                     isPassword = node.isPassword,
@@ -338,6 +345,8 @@ class ReplayAccessibilityService : AccessibilityService() {
                 node = pending.target.node,
                 ancestorPath = pending.target.ancestorPath,
                 siblingIndex = pending.target.siblingIndex,
+                contextText = pending.target.contextText,
+                contextFromInside = pending.target.contextFromInside,
                 screenWidthPx = pending.screenWidthPx,
                 screenHeightPx = pending.screenHeightPx,
                 fromTouch = true,

@@ -18,6 +18,8 @@ fun UiNode.toSelector(
     screenHeightPx: Int,
     ancestorPath: List<String> = emptyList(),
     siblingIndex: Int? = null,
+    contextText: List<String> = emptyList(),
+    contextFromInside: Boolean = false,
 ): Selector = Selector(
     resourceId = resourceId?.takeIf { it.isNotBlank() },
     // A password field's text is never an identifier — it is the secret itself.
@@ -26,6 +28,8 @@ fun UiNode.toSelector(
     className = className.takeIf { it.isNotBlank() },
     siblingIndex = siblingIndex,
     ancestorPath = ancestorPath,
+    contextText = contextText,
+    contextFromInside = contextFromInside,
     normalizedBounds = bounds.normalize(screenWidthPx, screenHeightPx),
 )
 
@@ -34,6 +38,8 @@ fun ObservedInteraction.selector(): Selector? = node?.toSelector(
     screenHeightPx = screenHeightPx,
     ancestorPath = ancestorPath,
     siblingIndex = siblingIndex,
+    contextText = contextText,
+    contextFromInside = contextFromInside,
 )
 
 /**

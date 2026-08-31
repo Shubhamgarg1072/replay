@@ -47,6 +47,10 @@ data class ObservedInteraction(
      * label near the finger can be some way off. The point the user pressed is never off.
      */
     val touchPoint: Point? = null,
+    /** Text from the surrounding row; see [Selector.contextText]. */
+    val contextText: List<String> = emptyList(),
+    /** See [Selector.contextFromInside]. */
+    val contextFromInside: Boolean = false,
 )
 
 enum class InteractionKind {

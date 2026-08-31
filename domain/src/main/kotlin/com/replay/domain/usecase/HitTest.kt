@@ -33,6 +33,10 @@ data class TouchTarget(
     val handler: UiNode,
     val ancestorPath: List<String>,
     val siblingIndex: Int?,
+    /** Text from the surrounding row; see [com.replay.domain.model.Selector.contextText]. */
+    val contextText: List<String> = emptyList(),
+    /** See [com.replay.domain.model.Selector.contextFromInside]. */
+    val contextFromInside: Boolean = false,
 )
 
 /**
@@ -49,21 +53,31 @@ fun UiNode.hitTest(x: Int, y: Int): TouchTarget? {
     val handlerIndex = chain.indices.lastOrNull { chain[it].isClickable } ?: chain.lastIndex
     val handler = chain[handlerIndex]
 
-    val identity = handler.identityNear(x, y)
+    // The whole chain from the root down to the node the selector will be built from — *not* down to
+    // the handler.
+    //
+    // This distinction was wrong until the resolver started using it. A `Selector` describes one
+    // node, and every field in it has to describe the same one: taking `resourceId` and `text` from
+    // the identifying node while taking `siblingIndex` from the clickable ancestor produces a
+    // selector that no single node in any tree can satisfy. It went unnoticed for exactly as long as
+    // the resolver ignored both fields.
+    val full = chain.take(handlerIndex + 1) + handler.pathToIdentity(x, y).drop(1)
+    val identity = full.last()
 
-    // The path is expressed to the handler rather than to the identifying node: the identity may sit
-    // several levels inside it, and those levels are Compose's own wrappers — the least stable part
-    // of the tree and worthless as a structural fallback.
-    val ancestorPath = chain.take(handlerIndex).map { it.className }
-    val siblingIndex = handlerIndex
-        .takeIf { it > 0 }
-        ?.let { chain[it - 1].children.indexOf(handler).takeIf { index -> index >= 0 } }
+    val ancestorPath = full.dropLast(1).map { it.className }
+    val siblingIndex = full
+        .takeIf { it.size > 1 }
+        ?.let { it[it.lastIndex - 1].children.indexOf(identity).takeIf { index -> index >= 0 } }
+
+    val context = full.contextFor(identity)
 
     return TouchTarget(
         node = identity,
         handler = handler,
         ancestorPath = ancestorPath,
         siblingIndex = siblingIndex,
+        contextText = context.texts,
+        contextFromInside = context.fromInside,
     )
 }
 
@@ -79,13 +93,68 @@ fun UiNode.hitTest(x: Int, y: Int): TouchTarget? {
  * card came back as `Tap "Select Application Mode"`, pointing at the title bar. The label under or
  * beside the finger is the one the human was aiming at.
  */
-private fun UiNode.identityNear(x: Int, y: Int): UiNode {
-    if (identifies()) return this
-    return walk().filter { it.identifies() }.minByOrNull { it.bounds.distanceTo(x, y) } ?: this
+private fun UiNode.pathToIdentity(x: Int, y: Int): List<UiNode> {
+    if (identifies()) return listOf(this)
+    val best = pathsWithin()
+        .filter { it.last().identifies() }
+        .minByOrNull { it.last().bounds.distanceTo(x, y) }
+    return best ?: listOf(this)
+}
+
+/** Every root-to-node path inside this subtree, this node first. */
+private fun UiNode.pathsWithin(prefix: List<UiNode> = emptyList()): Sequence<List<UiNode>> = sequence {
+    val here = prefix + this@pathsWithin
+    yield(here)
+    children.forEach { yieldAll(it.pathsWithin(here)) }
 }
 
 private fun UiNode.identifies(): Boolean =
     !resourceId.isNullOrBlank() || !contentDesc.isNullOrBlank() || !text.isNullOrBlank()
+
+/**
+ * Text from the nearest ancestor that says something this element does not.
+ *
+ * Walking up from the element, the first ancestor whose subtree holds text other than the element's
+ * own is the row, card or list item it belongs to — and that text is what distinguishes it from its
+ * identical twins elsewhere on the screen. Stopping at the *first* such ancestor matters: keep
+ * walking and the context becomes the whole screen, which describes everything and so identifies
+ * nothing.
+ */
+data class ElementContext(val texts: List<String>, val fromInside: Boolean)
+
+/**
+ * The context available from a node alone, with no ancestors to hand.
+ *
+ * The click-event path maps a node without its ancestor chain, so only the inside kind can be
+ * computed there — which is the kind that matters most anyway, since it is the only one allowed to
+ * identify.
+ */
+fun UiNode.ownContext(): ElementContext {
+    val inside = children.asSequence().flatMap { it.walk() }.texts().toList()
+    return ElementContext(inside, fromInside = inside.isNotEmpty())
+}
+
+fun List<UiNode>.contextFor(identity: UiNode): ElementContext {
+    // Inside first. A container named only by a duplicated resource id — every preference row in
+    // Android Settings is a `text_frame` — is told apart by the words it *holds*, not the words
+    // beside it. Looking outward first found the shared list and disambiguated nothing.
+    val inside = identity.children.asSequence().flatMap { it.walk() }.texts().toList()
+    if (inside.isNotEmpty()) return ElementContext(inside, fromInside = true)
+
+    // Otherwise outward: a leaf like "+ Add" is told apart by the row it sits in.
+    val own = identity.walk().mapNotNull { it.text }.toSet()
+    for (ancestor in dropLast(1).asReversed()) {
+        val around = ancestor.walk().texts().filterNot { it in own }.toList()
+        if (around.isNotEmpty()) return ElementContext(around, fromInside = false)
+    }
+    return ElementContext(emptyList(), fromInside = false)
+}
+
+private fun Sequence<UiNode>.texts(): Sequence<String> =
+    mapNotNull { it.text?.takeIf { text -> text.isNotBlank() } }.distinct().take(MAX_CONTEXT)
+
+/** Enough to name a row, few enough that the context is not the whole screen. */
+private const val MAX_CONTEXT = 4
 
 /** Squared distance from a point to a rectangle, and zero when the point is inside it. */
 private fun Bounds.distanceTo(x: Int, y: Int): Long {

@@ -29,8 +29,8 @@ class ResolveSelector(
         val surviving = selector.survivingIdentifiers(tree)
 
         var best: Scored? = null
-        for (node in tree.root.walk()) {
-            val scored = score(node, selector, tree, surviving) ?: continue
+        for ((node, siblingIndex, ancestors) in tree.root.walkIndexed()) {
+            val scored = score(node, siblingIndex, ancestors, selector, tree, surviving) ?: continue
             if (best == null || scored.confidence > best.confidence) best = scored
         }
         val winner = best?.takeIf { it.confidence >= minimumConfidence } ?: return null
@@ -75,7 +75,14 @@ class ResolveSelector(
         val anyVanished: Boolean get() = !resourceId || !contentDesc || !text
     }
 
-    private fun score(node: UiNode, selector: Selector, tree: UiTree, surviving: Surviving): Scored? {
+    private fun score(
+        node: UiNode,
+        siblingIndex: Int?,
+        ancestors: List<UiNode>,
+        selector: Selector,
+        tree: UiTree,
+        surviving: Surviving,
+    ): Scored? {
         var available = 0f
         var earned = 0f
         var strategy: MatchStrategy? = null
@@ -99,6 +106,49 @@ class ResolveSelector(
         selector.text?.takeIf { surviving.text }
             ?.let { consider(weights.text, it.equals(node.text, ignoreCase = true), MatchStrategy.ByText) }
         selector.className?.let { consider(weights.className, it == node.className, null) }
+
+        // Position among siblings, and deliberately never a [MatchStrategy]: it discriminates but
+        // does not identify. "The fourth child of its parent" is not a reason to believe this is the
+        // right element; it is only a reason to prefer it over its identical neighbours.
+        //
+        // Without this the resolver had no way to tell six rows apart. The menu screen in the corpus
+        // has six elements reading "+ Add" and four reading "0.00 AED", so text and class match all
+        // of them equally and geometry alone decided — which means a release that shifts the layout
+        // down by a banner's height silently picks the neighbouring row. Measured: six of
+        // thirty-eight recorded elements resolved onto the wrong element after a 96 px shift.
+        selector.siblingIndex?.let { consider(weights.siblingIndex, it == siblingIndex, null) }
+
+        // The row this element sits in. Like the sibling index this discriminates without
+        // identifying, so it earns no [MatchStrategy] — "it is in the Dinner Twist row" is a reason
+        // to prefer this "+ Add" over the other five, not a reason to believe any of them is right.
+        // Scored as the fraction of the recorded context that is still present, so a row whose price
+        // changed still matches on its product name.
+        if (selector.contextText.isNotEmpty()) {
+            val candidate = (ancestors + node).contextFor(node)
+            val around = candidate.texts.toSet()
+            val overlap = selector.contextText.count { it in around }.toFloat() / selector.contextText.size
+            available += weights.context
+            earned += weights.context * overlap
+            // A *complete* context match is identifying, not merely discriminating, and is allowed
+            // to carry a match on its own — reported as ByText, because words are what matched.
+            //
+            // Without this, an element named only by a resource id had nothing left the moment that
+            // id was renamed, and the resolver refused it. Seven of thirty-eight corpus elements
+            // are in exactly that position, all of them Android Settings rows whose id is
+            // `text_frame` on every row. Refusing "the row that says Network & internet" because a
+            // build renamed its container is the false failure healing exists to prevent — and a
+            // partial overlap still cannot claim it, which keeps a half-matching row honest.
+            // Only the element's *own* words may identify it. Context borrowed from an ancestor is
+            // shared with every sibling, so a full match on it means "somewhere in this list" — and
+            // accepting that reported ByText at 0.60 for an element that had been deleted outright.
+            val identifying = overlap == 1f &&
+                selector.contextFromInside &&
+                candidate.fromInside
+            if (identifying && weights.context > strategyWeight) {
+                strategy = MatchStrategy.ByText
+                strategyWeight = weights.context
+            }
+        }
 
         selector.normalizedBounds?.let { recorded ->
             // Geometry is a tie-breaker, never an identifier: two identical rows in a list differ
@@ -156,9 +206,39 @@ data class SelectorWeights(
     val resourceId: Float = 0.50f,
     val contentDesc: Float = 0.25f,
     val text: Float = 0.15f,
+    /**
+     * Enough to separate identical siblings, not enough to carry a match on its own.
+     *
+     * A selector whose only surviving field is a sibling index still scores no [MatchStrategy], so it
+     * cannot report a match — see [ResolveSelector.score].
+     */
+    val siblingIndex: Float = 0.10f,
+    /**
+     * Deliberately the heaviest of the discriminators.
+     *
+     * On a list of identical rows it is the *only* thing that separates them once geometry has
+     * moved, and the failure it prevents — a confident match on the neighbouring row — is the most
+     * damaging one the resolver can produce.
+     */
+    val context: Float = 0.20f,
     val className: Float = 0.06f,
     val geometry: Float = 0.04f,
 )
+
+/**
+ * Every node with its position among its parent's children, which is what
+ * [Selector.siblingIndex] is compared against. The root has none.
+ */
+private data class Walked(val node: UiNode, val siblingIndex: Int?, val ancestors: List<UiNode>)
+
+private fun UiNode.walkIndexed(
+    index: Int? = null,
+    ancestors: List<UiNode> = emptyList(),
+): Sequence<Walked> = sequence {
+    yield(Walked(this@walkIndexed, index, ancestors))
+    val below = ancestors + this@walkIndexed
+    children.forEachIndexed { position, child -> yieldAll(child.walkIndexed(position, below)) }
+}
 
 internal fun UiNode.describe(): String =
     resourceId?.substringAfterLast('/')

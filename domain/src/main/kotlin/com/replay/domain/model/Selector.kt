@@ -14,6 +14,30 @@ data class Selector(
     val className: String? = null,
     val siblingIndex: Int? = null,
     val ancestorPath: List<String> = emptyList(),
+    /**
+     * Text from the row or card this element sits in, which is the only thing that tells one of six
+     * identical "+ Add" buttons from another.
+     *
+     * Measured, not assumed: the menu screen in the corpus has six elements whose text is "+ Add"
+     * and four reading "0.00 AED". Their class, their text and even their position among their
+     * siblings are identical, so geometry was the sole discriminator — and a release that adds a
+     * banner and shifts the layout 96 px made the resolver pick the *neighbouring row* at confidence
+     * 0.99. A step like that replays onto the wrong menu item and reports PASSED, which is the worst
+     * outcome this system can produce.
+     *
+     * What a human uses to tell those rows apart is the product name beside the button. So does this.
+     */
+    val contextText: List<String> = emptyList(),
+    /**
+     * True when [contextText] came from *inside* this element rather than from the row around it.
+     *
+     * The difference decides whether the context may identify or only discriminate. Words inside a
+     * container are that container's own words — the row that says "Network & internet" *is* that
+     * row. Words borrowed from an ancestor are shared with every sibling, so a full match on them
+     * says only "somewhere in this list", and treating that as identification made the resolver
+     * report `ByText` at 0.60 for an element that had been **deleted** from the app.
+     */
+    val contextFromInside: Boolean = false,
     val normalizedBounds: NormalizedBounds? = null,
 ) {
     /** Best identifier available, used for chips and report rows. */

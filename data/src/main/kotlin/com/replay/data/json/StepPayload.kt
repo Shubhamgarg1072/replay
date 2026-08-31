@@ -112,6 +112,10 @@ internal data class SelectorPayload(
     val className: String? = null,
     val siblingIndex: Int? = null,
     val ancestorPath: List<String> = emptyList(),
+    // Defaulted so a case written before these existed still loads; an older case simply has no
+    // context and resolves exactly as it did before.
+    val contextText: List<String> = emptyList(),
+    val contextFromInside: Boolean = false,
     val bounds: NormalizedBoundsPayload? = null,
 )
 
@@ -177,6 +181,8 @@ internal fun Selector.toPayload() = SelectorPayload(
     className = className,
     siblingIndex = siblingIndex,
     ancestorPath = ancestorPath,
+    contextText = contextText,
+    contextFromInside = contextFromInside,
     bounds = normalizedBounds?.let { NormalizedBoundsPayload(it.left, it.top, it.right, it.bottom) },
 )
 
@@ -232,6 +238,8 @@ internal fun SelectorPayload.toDomain() = Selector(
     className = className,
     siblingIndex = siblingIndex,
     ancestorPath = ancestorPath,
+    contextText = contextText,
+    contextFromInside = contextFromInside,
     normalizedBounds = bounds?.let { NormalizedBounds(it.left, it.top, it.right, it.bottom) },
 )
 

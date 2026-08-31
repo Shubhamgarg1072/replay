@@ -114,6 +114,8 @@ class RecordAgainstRealTreesTest {
                     screenHeightPx = tree.screenHeightPx,
                     ancestorPath = target.ancestorPath,
                     siblingIndex = target.siblingIndex,
+                    contextText = target.contextText,
+                    contextFromInside = target.contextFromInside,
                 )
 
                 val match = resolve(tree, selector)
