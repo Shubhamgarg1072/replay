@@ -12,10 +12,12 @@ import com.replay.domain.port.RecordingController
 import com.replay.domain.port.RunController
 import com.replay.domain.port.RunRepository
 import com.replay.domain.port.ScreenCapture
+import com.replay.domain.port.StepNarrator
 import com.replay.domain.port.UiTreeSource
 import com.replay.domain.usecase.ResolveSelector
 import com.replay.domain.usecase.RunCase
 import com.replay.engine.AccessibilityGestures
+import com.replay.domain.usecase.AbsentNarrator
 import com.replay.engine.AccessibilityScreenCapture
 import com.replay.engine.AccessibilityTreeSource
 import com.replay.engine.AndroidAppInventory
@@ -63,6 +65,7 @@ abstract class RepositoryModule {
     @Singleton
     abstract fun bindScreenCapture(impl: AccessibilityScreenCapture): ScreenCapture
 
+
     @Binds
     @Singleton
     abstract fun bindRecording(impl: RecordingEngine): RecordingController
@@ -75,6 +78,20 @@ abstract class RepositoryModule {
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+
+    /**
+     * No model, and that is the shipping default.
+     *
+     * Spike 4 established that the emulator cannot run one at all, and a 2.5 GB file has to be
+     * side-loaded per device, so most installs get this. Provided rather than bound because
+     * `:domain` carries no DI annotations — architecture rule 2 keeps it a pure Kotlin module, and
+     * an `@Inject` constructor there would be the thin end of that wedge. Swapping in a real
+     * narrator is a one-line change here and touches nothing else, which is the whole point of the
+     * port.
+     */
+    @Provides
+    @Singleton
+    fun narrator(): StepNarrator = AbsentNarrator()
 
     @Provides
     @Singleton

@@ -7,6 +7,7 @@ import com.replay.domain.model.Bounds
 import com.replay.domain.model.DeviceKey
 import com.replay.domain.model.NormalizedBounds
 import com.replay.domain.model.Point
+import com.replay.domain.model.NarrationSource
 import com.replay.domain.model.ScreenshotRef
 import com.replay.domain.model.Selector
 import com.replay.domain.model.Step
@@ -36,6 +37,9 @@ internal data class StepPayload(
     val screenshot: String? = null,
     val screenshotMask: BoundsPayload? = null,
     val screenGroup: String? = null,
+    // Defaulted so a case written before narration existed still loads.
+    val narration: String? = null,
+    val narrationSource: String? = null,
 )
 
 @Serializable
@@ -148,6 +152,8 @@ internal fun Step.toPayload() = StepPayload(
     screenshot = screenshotRef?.path,
     screenshotMask = screenshotMask?.toPayload(),
     screenGroup = screenGroup,
+    narration = narration,
+    narrationSource = narrationSource?.name,
 )
 
 internal fun Action.toPayload(): ActionPayload = when (this) {
@@ -204,6 +210,11 @@ internal fun StepPayload.toDomain() = Step(
     screenshotRef = screenshot?.let { ScreenshotRef(it) },
     screenshotMask = screenshotMask?.toDomain(),
     screenGroup = screenGroup,
+    narration = narration,
+    // An unknown value from a newer build reads as "no source" rather than crashing the load.
+    narrationSource = narrationSource?.let { name ->
+        NarrationSource.entries.firstOrNull { it.name == name }
+    },
 )
 
 internal fun ActionPayload.toDomain(): Action = when (this) {

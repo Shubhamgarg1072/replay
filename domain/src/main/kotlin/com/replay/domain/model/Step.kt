@@ -22,7 +22,19 @@ data class Step(
     val screenshotMask: Bounds? = null,
     /** Recorder-assigned screen name used to chunk long lists ("Cart", "Checkout", "Payment"). */
     val screenGroup: String? = null,
+    /**
+     * A human-readable name for an element the tree could not name — "cart", "close".
+     *
+     * Shown in the editor and the report; **never used to match anything**. See
+     * [com.replay.domain.port.StepNarrator] and REPLAY.md decision 20. Null is the normal state: it
+     * is filled only for the ~10% of steps that have no identifier, and only when a model is present.
+     */
+    val narration: String? = null,
+    /** Who wrote [narration]. A label a human edited is never overwritten by a later pass. */
+    val narrationSource: NarrationSource? = null,
 )
+
+enum class NarrationSource { Model, Human }
 
 sealed interface Action {
     data object Tap : Action
