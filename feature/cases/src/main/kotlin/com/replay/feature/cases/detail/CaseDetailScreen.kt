@@ -29,6 +29,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.replay.domain.model.WaitStrategy
+import com.replay.domain.usecase.asSeconds
 import com.replay.core.designsystem.component.AppBarIconButton
 import com.replay.core.designsystem.component.Glyph
 import com.replay.core.designsystem.component.HorizontalRule
@@ -77,14 +79,23 @@ fun CaseDetailScreen(
                             key = { "step-${group.steps[it].index}" },
                         ) { indexInGroup ->
                             val step = group.steps[indexInGroup]
-                            SwipeableStepRow(
-                                step = step,
-                                revealed = state.revealedStepIndex == step.index,
-                                onReveal = { onEvent(CaseDetailEvent.StepRevealToggled(if (it) step.index else null)) },
-                                onDelete = { onEvent(CaseDetailEvent.DeleteStepRequested(step.index)) },
-                                onClick = { onEvent(CaseDetailEvent.StepClicked(step.index)) },
-                                onOverflow = { onEvent(CaseDetailEvent.StepMenuOpened(step.index)) },
-                            )
+                            if (state.reordering) {
+                                ReorderableStepRow(
+                                    step = step,
+                                    canMoveUp = step.index > 1,
+                                    canMoveDown = step.index < state.stepCount,
+                                    onMove = { to -> onEvent(CaseDetailEvent.MoveStep(step.index, to)) },
+                                )
+                            } else {
+                                SwipeableStepRow(
+                                    step = step,
+                                    revealed = state.revealedStepIndex == step.index,
+                                    onReveal = { onEvent(CaseDetailEvent.StepRevealToggled(if (it) step.index else null)) },
+                                    onDelete = { onEvent(CaseDetailEvent.DeleteStepRequested(step.index)) },
+                                    onClick = { onEvent(CaseDetailEvent.StepClicked(step.index)) },
+                                    onOverflow = { onEvent(CaseDetailEvent.StepMenuOpened(step.index)) },
+                                )
+                            }
                             HorizontalRule(color = colors.divider)
                         }
                     }
@@ -120,6 +131,10 @@ fun CaseDetailScreen(
 
         state.secretPrompt?.let { prompt ->
             SecretPromptCard(prompt = prompt, onEvent = onEvent, modifier = Modifier.align(Alignment.BottomCenter))
+        }
+
+        state.waitPrompt?.let { prompt ->
+            WaitPromptCard(prompt = prompt, onEvent = onEvent, modifier = Modifier.align(Alignment.BottomCenter))
         }
 
         state.confirm?.let { confirm ->
@@ -304,6 +319,162 @@ private fun SwipeableStepRow(
         }
     }
 }
+
+/**
+ * A step in reorder mode: no swipe, no overflow, one position at a time.
+ *
+ * Deliberately not drag-and-drop. The list is grouped by the screen each step was recorded on, and a
+ * drag that crosses a group header has to decide what that means — does the step change screens, and
+ * if so is the grouping still true? Moving past one neighbour never raises the question, and it is
+ * what reordering a recorded case actually is: a step that fired a frame too early.
+ */
+@Composable
+private fun ReorderableStepRow(
+    step: StepRowUi,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMove: (Int) -> Unit,
+) {
+    val colors = ReplayTheme.colors
+    Box(Modifier.fillMaxWidth().background(colors.background)) {
+        StepRow(
+            index = step.index,
+            kind = step.kind,
+            title = step.title,
+            subtitleTag = if (step.isSensitive) "VAULT" else step.selectorTag,
+            subtitle = step.waitLabel,
+            dimmed = step.isOptional,
+            // The thumbnail is the first thing to go: in reorder mode the row is a handle, and the
+            // only thing that matters about it is which position it is in.
+            thumbnail = false,
+            onClick = {},
+            onOverflow = {},
+        )
+        Row(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 8.dp)
+                .background(colors.surfaceRaised, RoundedCornerShape(ReplayTheme.radii.menu))
+                .border(1.dp, colors.borderStrong, RoundedCornerShape(ReplayTheme.radii.menu)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MoveButton(Glyph.ChevronDirection.Up, enabled = canMoveUp) { onMove(step.index - 1) }
+            MoveButton(Glyph.ChevronDirection.Down, enabled = canMoveDown) { onMove(step.index + 1) }
+        }
+    }
+}
+
+@Composable
+private fun MoveButton(
+    direction: Glyph.ChevronDirection,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = ReplayTheme.colors
+    Box(
+        Modifier
+            .size(40.dp)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Glyph.Chevron(
+            color = if (enabled) colors.textSecondary else colors.textDisabled,
+            direction = direction,
+        )
+    }
+}
+
+/**
+ * How long the runner should wait after this step.
+ *
+ * Settle is offered first and named for what it does, because it is what the recorder writes and
+ * what should stay unless a screen has proved it cannot go quiet. The fixed options exist for that
+ * screen — a looping animation, a spinner that outlives the content behind it — where quiescence
+ * never arrives and the step times out instead of proceeding.
+ */
+@Composable
+private fun WaitPromptCard(
+    prompt: WaitPrompt,
+    onEvent: (CaseDetailEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ReplayTheme.colors
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(colors.scrim)
+            .clickable { onEvent(CaseDetailEvent.WaitDismissed) },
+    ) {
+        Column(
+            modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(16.dp)
+                .background(colors.surfaceRaised, RoundedCornerShape(ReplayTheme.radii.card))
+                .border(1.dp, colors.borderStrong, RoundedCornerShape(ReplayTheme.radii.card))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ReplayText("Wait after step ${prompt.stepIndex}", ReplayTheme.typography.sheetTitle, color = colors.textPrimary)
+            ReplayText(
+                "Settle waits for the screen to stop changing. Use a fixed wait only where it never does.",
+                ReplayTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+
+            WaitOption(
+                label = "Settle",
+                detail = "until quiet, up to 5s",
+                selected = prompt.isSettle,
+            ) { onEvent(CaseDetailEvent.WaitChosen(WaitStrategy.Settle())) }
+
+            FIXED_WAITS.forEach { millis ->
+                WaitOption(
+                    label = "Fixed ${millis.asSeconds()}",
+                    detail = null,
+                    selected = prompt.fixedMillis == millis,
+                ) { onEvent(CaseDetailEvent.WaitChosen(WaitStrategy.Fixed(millis))) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WaitOption(
+    label: String,
+    detail: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = ReplayTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(
+                if (selected) colors.accentWash else colors.surfaceSunken,
+                RoundedCornerShape(ReplayTheme.radii.menu),
+            )
+            .border(
+                1.dp,
+                if (selected) colors.accent else colors.border,
+                RoundedCornerShape(ReplayTheme.radii.menu),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ReplayText(
+            label,
+            ReplayTheme.typography.bodySmall,
+            color = if (selected) colors.accentText else colors.textPrimary,
+        )
+        detail?.let { ReplayText(it, ReplayTheme.typography.tag, color = colors.textTertiary) }
+    }
+}
+
+/** The only fixed waits offered. A picker with a free-text field invites 30s "fixes". */
+private val FIXED_WAITS = listOf(500L, 1_000L, 2_000L, 5_000L)
 
 /** Right-edge scrubber: one tick per screen group, the active one widened. */
 @Composable

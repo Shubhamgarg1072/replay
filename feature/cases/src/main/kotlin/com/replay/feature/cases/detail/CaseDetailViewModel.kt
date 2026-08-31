@@ -40,6 +40,8 @@ private data class Ephemeral(
     val menuFor: Int? = null,
     val overflowOpen: Boolean = false,
     val secretFor: Int? = null,
+    val waitFor: Int? = null,
+    val reordering: Boolean = false,
     val confirm: CaseDetailConfirm? = null,
 )
 
@@ -82,6 +84,15 @@ class CaseDetailViewModel @Inject constructor(
                 val ref = (case.steps.firstOrNull { it.index == index }?.action as? Action.SensitiveInput)?.vaultRef
                 ref?.let { SecretPrompt(index, it, alreadySet = it in secretNames) }
             },
+            waitPrompt = transient.waitFor?.let { index ->
+                val strategy = case.steps.firstOrNull { it.index == index }?.waitStrategy
+                WaitPrompt(
+                    stepIndex = index,
+                    isSettle = strategy is WaitStrategy.Settle,
+                    fixedMillis = (strategy as? WaitStrategy.Fixed)?.millis,
+                )
+            },
+            reordering = transient.reordering,
             confirm = transient.confirm,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CaseDetailUiState(loading = true))
@@ -154,7 +165,22 @@ class CaseDetailViewModel @Inject constructor(
                 ephemeral.update { it.copy(menuFor = null) }
             }
 
-            is CaseDetailEvent.MoveStep -> moveStep(event.from, event.to)
+            is CaseDetailEvent.MoveStep -> {
+                moveStep(event.from, event.to)
+                ephemeral.update { it.copy(menuFor = null) }
+            }
+
+            CaseDetailEvent.ReorderClicked -> ephemeral.update { it.copy(reordering = !it.reordering, revealed = null) }
+
+            is CaseDetailEvent.EditWaitClicked ->
+                ephemeral.update { it.copy(menuFor = null, waitFor = event.index) }
+
+            CaseDetailEvent.WaitDismissed -> ephemeral.update { it.copy(waitFor = null) }
+
+            is CaseDetailEvent.WaitChosen -> {
+                ephemeral.value.waitFor?.let { setWait(it, event.strategy) }
+                ephemeral.update { it.copy(waitFor = null) }
+            }
 
             else -> Unit
         }
@@ -162,6 +188,17 @@ class CaseDetailViewModel @Inject constructor(
 
     private fun deleteStep(index: Int) = editSteps { steps ->
         steps.filterNot { it.index == index }
+    }
+
+    /**
+     * A human overriding the runner's judgement about how long to wait.
+     *
+     * `Settle` is what the recorder always writes and what the runner should normally use. `Fixed`
+     * exists for the screen that never goes quiet — an animation that loops, a spinner that outlives
+     * the content behind it — where quiescence never arrives and the step times out instead.
+     */
+    private fun setWait(index: Int, strategy: WaitStrategy) = editSteps { steps ->
+        steps.map { if (it.index == index) it.copy(waitStrategy = strategy) else it }
     }
 
     private fun toggleOptional(index: Int) = editSteps { steps ->
@@ -186,7 +223,13 @@ class CaseDetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Steps are numbered from one and [editSteps] renumbers after every edit, so a step's index is
+     * its position — but the caller is a button on a row that may have been re-rendered since, so an
+     * out-of-range index is a stale tap, not a bug worth crashing the editor over.
+     */
     private fun moveStep(from: Int, to: Int) = editSteps { steps ->
+        if (from !in 1..steps.size) return@editSteps steps
         val mutable = steps.toMutableList()
         val moving = mutable.removeAt(from - 1)
         mutable.add((to - 1).coerceIn(0, mutable.size), moving)
@@ -274,7 +317,11 @@ internal fun TestCase.toUiState(
                         isSensitive = step.action is Action.SensitiveInput,
                         secretMissing = (step.action as? Action.SensitiveInput)
                             ?.let { it.vaultRef !in filledSecrets } == true,
-                        hasScreenshot = step.action !is Action.Assert,
+                        // Whether one was actually taken, not whether this kind of step could have
+                        // had one. The platform rate-limits screenshots to one every 333 ms, so a
+                        // flow tapped through quickly has them on some steps and not others, and a
+                        // placeholder on a step with no image is a thumbnail that never loads.
+                        hasScreenshot = step.screenshotRef != null,
                         failure = failureMessage.takeIf { step.index == failedStepIndex },
                     )
                 }.toPersistentList(),

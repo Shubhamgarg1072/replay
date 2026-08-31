@@ -11,10 +11,12 @@ import com.replay.domain.port.PermissionsPort
 import com.replay.domain.port.RecordingController
 import com.replay.domain.port.RunController
 import com.replay.domain.port.RunRepository
+import com.replay.domain.port.ScreenCapture
 import com.replay.domain.port.UiTreeSource
 import com.replay.domain.usecase.ResolveSelector
 import com.replay.domain.usecase.RunCase
 import com.replay.engine.AccessibilityGestures
+import com.replay.engine.AccessibilityScreenCapture
 import com.replay.engine.AccessibilityTreeSource
 import com.replay.engine.AndroidAppInventory
 import com.replay.engine.AndroidPermissions
@@ -56,6 +58,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindGestures(impl: AccessibilityGestures): GesturePort
+
+    @Binds
+    @Singleton
+    abstract fun bindScreenCapture(impl: AccessibilityScreenCapture): ScreenCapture
 
     @Binds
     @Singleton
