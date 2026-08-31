@@ -49,22 +49,30 @@ class CrawlService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Promote first, on *every* path, before deciding what the intent means.
+        //
+        // A service reached through startForegroundService must call startForeground within a few
+        // seconds or the platform kills the whole process with
+        // ForegroundServiceDidNotStartInTimeException — and it does not care that the intent was a
+        // stop. Handling the action first left the stop and unknown-action paths calling stopSelf()
+        // having never promoted, which crashed the app. Measured, not theorised: it took the process
+        // down mid-crawl.
+        startForegroundCompat(notification(intent?.getStringExtra(EXTRA_LABEL).orEmpty(), 0, 0))
+
         when (intent?.action) {
             ACTION_START -> start(intent)
             ACTION_STOP -> stop()
-            else -> stopSelf()
+            else -> stop()
         }
         return START_NOT_STICKY
     }
 
     private fun start(intent: Intent) {
         val target = AppRef(
-            packageName = intent.getStringExtra(EXTRA_PACKAGE) ?: return stopSelf(),
+            packageName = intent.getStringExtra(EXTRA_PACKAGE) ?: return stop(),
             label = intent.getStringExtra(EXTRA_LABEL).orEmpty(),
         )
         val maxSteps = intent.getIntExtra(EXTRA_MAX_STEPS, CrawlBudget().maxSteps)
-
-        startForegroundCompat(notification(target.label, screens = 0, findings = 0))
 
         crawler.start(
             target = target,

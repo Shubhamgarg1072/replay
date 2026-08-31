@@ -1,6 +1,7 @@
 package com.replay.domain.usecase
 
 import com.replay.domain.model.Bounds
+import com.replay.domain.model.SkippedControl
 import com.replay.domain.model.UiNode
 import com.replay.domain.model.UiTree
 
@@ -24,7 +25,7 @@ class Crawler(
 
     private val visited = mutableSetOf<ScreenSignature>()
     private val exhausted = mutableSetOf<String>()
-    private val skipped = mutableListOf<SkippedElement>()
+    private val skipped = mutableListOf<SkippedControl>()
     private var steps = 0
 
     /** Screens seen, elements pressed, and what was refused — the arithmetic behind the report. */
@@ -85,7 +86,7 @@ class Crawler(
         val key = node.key(signature)
         if (key in exhausted) return
         exhausted += key
-        skipped += SkippedElement(node.describe(), because)
+        skipped += SkippedControl(node.describe(), because)
     }
 
     /**
@@ -123,11 +124,9 @@ sealed interface CrawlObservation {
     data object NothingHappened : CrawlObservation
 }
 
-data class SkippedElement(val element: String, val because: String)
-
 data class CrawlProgress(
     val screensVisited: Int,
     val elementsPressed: Int,
     /** What the guardrails refused — reported, so coverage is never overstated. */
-    val skipped: List<SkippedElement>,
+    val skipped: List<SkippedControl>,
 )

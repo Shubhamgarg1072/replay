@@ -10,6 +10,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.replay.domain.model.CaseId
+import com.replay.domain.model.ExplorationId
 import com.replay.domain.model.DeviceProfile
 import com.replay.domain.model.RunId
 import com.replay.domain.model.SuiteId
@@ -18,6 +19,8 @@ import com.replay.feature.cases.detail.CaseDetailViewModel
 import com.replay.feature.cases.list.CasesRoute
 import com.replay.feature.execution.progress.RunProgressRoute
 import com.replay.feature.execution.progress.RunProgressViewModel
+import com.replay.feature.execution.exploration.ExplorationReportRoute
+import com.replay.feature.execution.exploration.ExplorationReportViewModel
 import com.replay.feature.execution.report.RunReportRoute
 import com.replay.feature.execution.report.RunReportViewModel
 import com.replay.feature.execution.suites.SuiteDetailRoute
@@ -39,6 +42,7 @@ object Destinations {
     const val SUITE_DETAIL = "suites/{suiteId}"
     const val RUN_PROGRESS = "runs/{runId}/progress"
     const val RUN_REPORT = "runs/{runId}/report"
+    const val EXPLORATION_REPORT = "explorations/{explorationId}"
 
     fun caseDetail(id: CaseId) = "cases/${id.value}"
     fun suiteDetail(id: SuiteId) = "suites/${id.value}"
@@ -126,6 +130,15 @@ fun ReplayNavHost(
                     )
                 },
             )
+        }
+
+        composable(
+            route = Destinations.EXPLORATION_REPORT,
+            arguments = listOf(
+                navArgument(ExplorationReportViewModel.ARG_EXPLORATION_ID) { type = NavType.StringType },
+            ),
+        ) {
+            ExplorationReportRoute(onBack = navController::popBackStack)
         }
 
         composable(Destinations.START_RECORDING) {

@@ -18,6 +18,7 @@ import com.replay.domain.usecase.ResolveSelector
 import com.replay.domain.usecase.RunCase
 import com.replay.engine.AccessibilityGestures
 import com.replay.domain.usecase.AbsentNarrator
+import com.replay.domain.usecase.FindScreenProblems
 import com.replay.engine.AccessibilityScreenCapture
 import com.replay.engine.AccessibilityTreeSource
 import com.replay.engine.AndroidAppInventory
@@ -92,6 +93,11 @@ object AppModule {
     @Provides
     @Singleton
     fun narrator(): StepNarrator = AbsentNarrator()
+
+    /** Pure, stateless, and annotation-free like everything else in `:domain`. */
+    @Provides
+    @Singleton
+    fun screenProblems(): FindScreenProblems = FindScreenProblems()
 
     @Provides
     @Singleton

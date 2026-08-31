@@ -67,3 +67,16 @@ internal interface RunDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(run: RunEntity)
 }
+
+@Dao
+internal interface ExplorationDao {
+
+    @Query("SELECT * FROM explorations ORDER BY started_at DESC")
+    fun observeAll(): Flow<List<ExplorationEntity>>
+
+    @Query("SELECT * FROM explorations WHERE id = :id")
+    fun observeById(id: String): Flow<ExplorationEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(report: ExplorationEntity)
+}

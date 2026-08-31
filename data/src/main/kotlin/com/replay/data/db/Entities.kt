@@ -82,3 +82,33 @@ internal data class RunEntity(
     @ColumnInfo(name = "step_results_json") val stepResultsJson: String,
     @ColumnInfo(name = "case_results_json") val caseResultsJson: String,
 )
+
+/**
+ * A crawl report.
+ *
+ * Its own table rather than a row in `runs`, because a crawl is not a run and decision 22 turns on
+ * keeping the two apart. Sharing a table would have meant sharing a `status` column, and a status
+ * column on a crawl is exactly the thing that must never exist.
+ *
+ * Findings and skipped controls live as JSON for the same reason steps do (decision 8): they are
+ * only ever read and written as a whole, and no query anywhere asks for findings across reports.
+ */
+@Entity(tableName = "explorations")
+internal data class ExplorationEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "package_name") val packageName: String,
+    @ColumnInfo(name = "app_label") val appLabel: String,
+    @ColumnInfo(name = "started_at") val startedAtEpochMs: Long,
+    @ColumnInfo(name = "duration_ms") val durationMs: Long,
+    @ColumnInfo(name = "screens_visited") val screensVisited: Int,
+    @ColumnInfo(name = "elements_pressed") val elementsPressed: Int,
+    @ColumnInfo(name = "findings_json") val findingsJson: String,
+    @ColumnInfo(name = "skipped_json") val skippedJson: String,
+    @ColumnInfo(name = "ended_because") val endedBecause: String,
+    @ColumnInfo(name = "device_model") val deviceModel: String,
+    @ColumnInfo(name = "device_release") val deviceRelease: String,
+    @ColumnInfo(name = "device_width_px") val deviceWidthPx: Int,
+    @ColumnInfo(name = "device_height_px") val deviceHeightPx: Int,
+    @ColumnInfo(name = "device_density_dpi") val deviceDensityDpi: Int,
+    @ColumnInfo(name = "device_locale") val deviceLocale: String,
+)
