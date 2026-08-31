@@ -163,6 +163,23 @@ class CrawlerTest {
     }
 
     @Test
+    fun `a download in progress does not re-sign the screen several times a second`() {
+        // Spike 5: a 25-step crawl reported 25 distinct screens, three times what the app has,
+        // because a row reading "22.5 MB of 2.6 GB · 2.0 MB/s" is a *clickable* element and its
+        // label ticks. A crawler that thinks it is somewhere new every second never revisits
+        // anything and never finishes exploring.
+        val a = screen(button("22.5 MB of 2.6 GB · 2.0 MB/s"))
+        val b = screen(button("48.1 MB of 2.6 GB · 1.7 MB/s"))
+
+        assertEquals(a.signature(), b.signature())
+    }
+
+    @Test
+    fun `two genuinely different models are still different screens`() {
+        assertNotEquals(screen(button("Gemma-4-E2B-it")).signature(), screen(button("Gemma-4-E4B-it")).signature())
+    }
+
+    @Test
     fun `a signature ignores what changes on a screen that has not changed`() {
         // Prices, counts and clocks tick without the screen becoming a different screen. If they
         // counted, every tick would look like a new state and the crawl would never terminate.

@@ -40,7 +40,7 @@ fun UiTree.signature(): ScreenSignature {
                 ?: node.text
                 ?: node.resourceId
                 ?: node.ownContext().texts.joinToString(",").takeIf { it.isNotEmpty() }
-            if (label != null) parts += "!$label"
+            if (label != null) parts += "!${label.stable()}"
         }
         node.children.forEach { walk(it, depth + 1) }
     }
@@ -48,6 +48,31 @@ fun UiTree.signature(): ScreenSignature {
     walk(root, 0)
     return ScreenSignature("$packageName#${parts.joinToString("|").hashCode()}")
 }
+
+/**
+ * A label with live measurements collapsed, so a screen does not re-sign while it ticks.
+ *
+ * Measured in spike 5: a 25-step crawl of a real app reported **25 distinct screens**, three times
+ * what that app has. Every press looked like a new state because labels on interactive elements
+ * carry live numbers — a download row reading "22.5 MB of 2.6 GB · 2.0 MB/s" re-signs the screen
+ * several times a second, and a crawler that believes it is somewhere new every second never
+ * revisits anything and never finishes exploring.
+ *
+ * Stripping digits outright was the first attempt and it was too blunt: it collided "Gemma-4-E2B-it"
+ * with "Gemma-4-E4B-it", which are genuinely different models on genuinely different rows. Only a
+ * number that carries a *unit* is a measurement, and only measurements tick.
+ */
+private fun String.stable(): String =
+    if (MEASUREMENT.containsMatchIn(this)) MEASUREMENT.replace(this, "#") else this
+
+/** A number followed by a size, rate, percentage or duration — the things that change by themselves. */
+private val MEASUREMENT = Regex(
+    // The lookbehind is load-bearing: without it "E2B" in a model name reads as two bytes, and
+    // "Gemma-4-E2B-it" and "Gemma-4-E4B-it" collapse into the same screen. A measurement starts at a
+    // boundary, never in the middle of a word.
+    """(?<![A-Za-z0-9])\d[\d.,]*\s*(%|[KMGT]?B(/s)?|ms|min|h)\b""",
+    RegexOption.IGNORE_CASE,
+)
 
 /** Deep enough for any real hierarchy; the same bound the mapper and the hit test use. */
 private const val MAX_DEPTH = 60

@@ -52,6 +52,15 @@
         </service>
 
         <service
+            android:name=".service.CrawlService"
+            android:exported="true"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Explores another app's screens unattended to report what looks wrong" />
+        </service>
+
+        <service
             android:name=".service.ReplayRunService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
