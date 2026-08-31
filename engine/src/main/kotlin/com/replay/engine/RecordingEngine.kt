@@ -1,10 +1,13 @@
 package com.replay.engine
 
 import com.replay.core.common.DispatcherProvider
+import com.replay.domain.model.Action
 import com.replay.domain.model.AppRef
 import com.replay.domain.model.CaseId
 import com.replay.domain.model.ObservedInteraction
 import com.replay.domain.port.RecordingController
+import com.replay.domain.port.ScreenCapture
+import com.replay.domain.port.ScreenshotStore
 import com.replay.domain.port.RecordingSession
 import com.replay.domain.port.TestCaseRepository
 import com.replay.domain.port.UiTreeSource
@@ -16,7 +19,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -39,6 +45,8 @@ import javax.inject.Singleton
 class RecordingEngine @Inject constructor(
     private val trees: UiTreeSource,
     private val cases: TestCaseRepository,
+    private val screens: ScreenCapture,
+    private val screenshots: ScreenshotStore,
     private val dispatchers: DispatcherProvider,
 ) : RecordingController {
 
@@ -49,6 +57,15 @@ class RecordingEngine @Inject constructor(
 
     private var accumulator: StepAccumulator? = null
     private var collection: Job? = null
+
+    /**
+     * Serialises every mutation of [accumulator] and the session built from it.
+     *
+     * Two coroutines reach it: the collector, and a screenshot capture that finishes whenever the
+     * platform gets round to it. Without this the capture's attachment can interleave with the next
+     * interaction and be overwritten, or worse, mutate the accumulator's list mid-rebuild.
+     */
+    private val edits = Mutex()
 
     override suspend fun start(caseId: CaseId, target: AppRef) {
         stopCollecting()
@@ -76,7 +93,11 @@ class RecordingEngine @Inject constructor(
                 // point the whole session has to be re-recorded. A failed write is worth losing one
                 // step over, never the rest of the recording.
                 runCatching {
-                    if (accept(interaction)) persist()
+                    val changed = edits.withLock { accept(interaction) }
+                    if (changed) {
+                        persist()
+                        captureScreenshot()
+                    }
                 }.onFailure { failure ->
                     // A cancellation is the session ending normally and must be allowed through.
                     if (failure is CancellationException) throw failure
@@ -141,6 +162,49 @@ class RecordingEngine @Inject constructor(
      * The cost is one small write per human-speed interaction, and the writes are sequential because
      * they happen in the collector rather than in a launched coroutine per event.
      */
+    /**
+     * Photographs the screen for the step just recorded.
+     *
+     * **Launched rather than awaited.** A capture is a binder round trip, a hardware-buffer copy and
+     * a PNG encode; done inline it would hold up the collector, and the step count — the only
+     * evidence the user has that a tap registered — would lag behind their finger by a visible
+     * amount. Nothing downstream waits for a screenshot, so nothing here does either.
+     *
+     * **It shows the screen a moment *after* the step, not before it.** The interaction is published
+     * when the finger lifts and the app has usually reacted by then; there is no arrangement of this
+     * API that reliably photographs the precondition. So the image is a way to recognise a step in a
+     * fifty-step list, and it is deliberately not what a `ScreenshotMatches` assertion compares
+     * against — that reference is captured on demand, standing still.
+     */
+    private fun captureScreenshot() {
+        if (!screens.isSupported) return
+        val session = _session.value ?: return
+        val step = session.steps.lastOrNull() ?: return
+        // A step that touched a secret is never photographed. Masking the field is a promise we
+        // cannot keep once a keyboard suggestion strip renders the same characters somewhere else.
+        if (step.action is Action.SensitiveInput) return
+
+        val caseId = session.caseId
+        val index = step.index
+
+        scope.launch {
+            val png = screens.capturePng() ?: return@launch
+            val ref = screenshots.writeForStep(caseId, index, png) ?: return@launch
+
+            edits.withLock {
+                // The session may have stopped or moved to another case while the platform was
+                // producing the image; attaching to a step that is no longer being recorded is a
+                // no-op rather than a correction.
+                val session = _session.value ?: return@withLock
+                if (session.caseId != caseId) return@withLock
+
+                val steps = accumulator?.attachScreenshot(index, ref) ?: return@withLock
+                _session.value = session.copy(steps = steps)
+                cases.replaceSteps(caseId, steps)
+            }
+        }
+    }
+
     private suspend fun persist() {
         val current = _session.value ?: return
         cases.replaceSteps(current.caseId, current.steps)

@@ -84,6 +84,16 @@ data class CaseDetailUiState(
     val overflowOpen: Boolean = false,
     /** Step index whose credential is being entered, with the vault name it will be stored under. */
     val secretPrompt: SecretPrompt? = null,
+    val waitPrompt: WaitPrompt? = null,
+    /**
+     * Reorder mode, toggled from the app bar.
+     *
+     * A mode rather than a drag handle on every row: the list is grouped by screen, and a drag that
+     * crosses a group header has to mean something. Moving one position at a time never has to
+     * answer that question, and a QA engineer reordering a recorded case is nudging a step past its
+     * neighbour, not restructuring fifty of them.
+     */
+    val reordering: Boolean = false,
     val confirm: CaseDetailConfirm? = null,
     val loading: Boolean = false,
 ) {
@@ -93,6 +103,19 @@ data class CaseDetailUiState(
 /** An open "enter the value for this step" prompt. */
 @Immutable
 data class SecretPrompt(val stepIndex: Int, val vaultRef: String, val alreadySet: Boolean)
+
+/**
+ * An open "how long should this step wait" prompt.
+ *
+ * [isSettle] rather than the strategy itself, because the picker only ever has to say which of the
+ * offered choices is the current one, and a `Settle` carries two timeouts the picker does not offer.
+ */
+@Immutable
+data class WaitPrompt(
+    val stepIndex: Int,
+    val isSettle: Boolean,
+    val fixedMillis: Long?,
+)
 
 sealed interface CaseDetailEvent {
     data object BackClicked : CaseDetailEvent
@@ -109,6 +132,8 @@ sealed interface CaseDetailEvent {
     data class MoveStep(val from: Int, val to: Int) : CaseDetailEvent
     data class DeleteStepRequested(val index: Int) : CaseDetailEvent
     data class EditWaitClicked(val index: Int) : CaseDetailEvent
+    data class WaitChosen(val strategy: com.replay.domain.model.WaitStrategy) : CaseDetailEvent
+    data object WaitDismissed : CaseDetailEvent
     data class MarkOptionalToggled(val index: Int) : CaseDetailEvent
     data class MarkSensitiveToggled(val index: Int) : CaseDetailEvent
     data class SetSecretRequested(val index: Int) : CaseDetailEvent

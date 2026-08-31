@@ -5,6 +5,7 @@ import com.replay.domain.model.CaseId
 import com.replay.domain.model.InteractionKind
 import com.replay.domain.model.ObservedInteraction
 import com.replay.domain.model.Point
+import com.replay.domain.model.ScreenshotRef
 import com.replay.domain.model.Selector
 import com.replay.domain.model.Step
 import com.replay.domain.model.WaitStrategy
@@ -61,6 +62,23 @@ class StepAccumulator(
     private var currentScreen: String? = null
 
     fun steps(): List<Step> = steps.toList()
+
+    /**
+     * Records that a screenshot was taken for a step.
+     *
+     * It has to land *here* rather than on the caller's copy of the list, because this accumulator
+     * is the source of truth: the next interaction returns a freshly built list, and anything the
+     * caller attached to its own copy is silently gone. That is not hypothetical — screenshots were
+     * written to disk for every step and only the last one kept its reference, because each new tap
+     * overwrote the one before it.
+     *
+     * @return the step list as it now stands, or unchanged when no such step exists.
+     */
+    fun attachScreenshot(stepIndex: Int, ref: ScreenshotRef): List<Step> {
+        val position = steps.indexOfFirst { it.index == stepIndex }
+        if (position >= 0) steps[position] = steps[position].copy(screenshotRef = ref)
+        return steps()
+    }
 
     /** Feeds one interaction in and returns the step list as it now stands. */
     fun accept(interaction: ObservedInteraction): List<Step> {

@@ -7,6 +7,11 @@
   every node, which would leave the resolver with nothing but text and geometry — the exact failure
   mode spike 1 exists to measure.
 
+  canTakeScreenshot is not optional either, and its absence is silent: takeScreenshot answers
+  ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS to a service that has not declared it, which arrives
+  as an ordinary failure callback and is indistinguishable from a secure window. Every screenshot
+  came back null until this line existed.
+
   No packageNames filter: the QA engineer picks the target app at record time, and the list of apps
   they might test is not knowable at build time.
 -->
@@ -18,4 +23,5 @@
     android:canRetrieveWindowContent="true"
     android:canPerformGestures="true"
     android:canRequestTouchExplorationMode="true"
+    android:canTakeScreenshot="true"
     android:notificationTimeout="0" />

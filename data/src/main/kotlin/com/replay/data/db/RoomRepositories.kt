@@ -10,6 +10,7 @@ import com.replay.domain.model.SuiteId
 import com.replay.domain.model.TestCase
 import com.replay.domain.port.RunRepository
 import com.replay.domain.port.SuiteRepository
+import com.replay.domain.port.ScreenshotStore
 import com.replay.domain.port.TestCaseRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -27,6 +28,7 @@ import javax.inject.Singleton
 @Singleton
 internal class RoomTestCaseRepository @Inject constructor(
     private val dao: CaseDao,
+    private val screenshots: ScreenshotStore,
     private val dispatchers: DispatcherProvider,
 ) : TestCaseRepository {
 
@@ -38,8 +40,17 @@ internal class RoomTestCaseRepository @Inject constructor(
         dao.upsert(case.toEntity(createdAtEpochMs = System.currentTimeMillis()))
     }
 
+    /**
+     * The row and the images together, because nothing else ever will.
+     *
+     * Screenshots live on disk with only a path in the row (see [ScreenshotStore]), so deleting the
+     * row on its own orphans every image the case ever took — invisibly, and permanently, since
+     * after the delete there is nothing left that names them. Files first would leave a case whose
+     * thumbnails are gone if the row delete then failed; this way a failure leaves the case whole.
+     */
     override suspend fun delete(ids: Set<CaseId>) = withContext(dispatchers.io) {
         dao.delete(ids.map { it.value }.toSet())
+        screenshots.deleteFor(ids)
     }
 
     /**

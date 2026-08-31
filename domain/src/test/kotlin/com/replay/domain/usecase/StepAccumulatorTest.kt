@@ -5,6 +5,7 @@ import com.replay.domain.model.Bounds
 import com.replay.domain.model.CaseId
 import com.replay.domain.model.InteractionKind
 import com.replay.domain.model.ObservedInteraction
+import com.replay.domain.model.ScreenshotRef
 import com.replay.domain.model.UiNode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -233,6 +234,34 @@ class StepAccumulatorTest {
         assertEquals(2, steps.size)
         assertEquals(Action.Tap, steps[0].action)
         assertTrue(steps[1].action is Action.Swipe)
+    }
+
+    @Test
+    fun `a screenshot attached to an earlier step survives the taps that follow it`() {
+        val accumulator = StepAccumulator(CaseId("case-1"))
+        accumulator.accept(interaction(InteractionKind.Click, node(id = "a"), at = 0))
+        accumulator.attachScreenshot(1, ScreenshotRef("cases/case-1/1.png"))
+
+        // A capture is asynchronous, so the next tap lands while the first step's image is already
+        // attached. Rebuilding the list from the accumulator has to keep it: every step but the
+        // last lost its screenshot when the attachment lived on the caller's copy instead.
+        accumulator.accept(interaction(InteractionKind.Click, node(id = "b"), at = 1_000))
+
+        val steps = accumulator.steps()
+        assertEquals(2, steps.size)
+        assertEquals(ScreenshotRef("cases/case-1/1.png"), steps[0].screenshotRef)
+        assertNull(steps[1].screenshotRef)
+    }
+
+    @Test
+    fun `attaching a screenshot to a step that no longer exists changes nothing`() {
+        val accumulator = StepAccumulator(CaseId("case-1"))
+        accumulator.accept(interaction(InteractionKind.Click, node(id = "a"), at = 0))
+
+        val steps = accumulator.attachScreenshot(9, ScreenshotRef("cases/case-1/9.png"))
+
+        assertEquals(1, steps.size)
+        assertNull(steps.single().screenshotRef)
     }
 
     @Test

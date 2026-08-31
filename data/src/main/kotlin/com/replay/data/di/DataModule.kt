@@ -10,8 +10,10 @@ import com.replay.data.db.RoomTestCaseRepository
 import com.replay.data.db.RunDao
 import com.replay.data.db.SuiteDao
 import com.replay.data.vault.DataStoreCredentialVault
+import com.replay.data.screenshot.FileScreenshotStore
 import com.replay.domain.port.CredentialVault
 import com.replay.domain.port.RunRepository
+import com.replay.domain.port.ScreenshotStore
 import com.replay.domain.port.SuiteRepository
 import com.replay.domain.port.TestCaseRepository
 import dagger.Binds
@@ -48,6 +50,10 @@ internal abstract class DataBindingsModule {
     @Binds
     @Singleton
     abstract fun vault(impl: DataStoreCredentialVault): CredentialVault
+
+    @Binds
+    @Singleton
+    abstract fun screenshots(impl: FileScreenshotStore): ScreenshotStore
 }
 
 @Module
